@@ -1,30 +1,36 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import {
+  useRef,
+  useState,
+  type Dispatch,
+  type FormEvent,
+  type KeyboardEvent,
+  type SetStateAction,
+} from 'react'
 import { LoaderCircle, Search, Sparkles, X } from 'lucide-react'
+import { SimilarFactChecks } from '../components/SimilarFactChecks'
 import { VerdictCard } from '../components/VerdictCard'
+import { WordHighlights } from '../components/WordHighlights'
 import { Card, ErrorAlert, PageHeading } from '../components/ui'
 import { api, errorMessage } from '../lib/api'
-import type { PredictResult } from '../lib/types'
+import { EMPTY_CHECK, type CheckState } from '../lib/checkState'
+import type { ModelInfo, PredictResult } from '../lib/types'
 
 const MAX_INPUT_CHARS = 300
 
 const EXAMPLE_HEADLINES = [
   'ธนาคารแจกเงินให้ประชาชนทุกคนผ่านลิงก์ออนไลน์',
-  'กรมทางหลวงรายงานความคืบหน้าการก่อสร้างถนน',
+  'รัฐบาลร่วมมือ 17 เอกชน ส่งเสริมการจ้างงานผู้สูงอายุ',
   'ดื่มน้ำมะนาวผสมโซดา ช่วยรักษาโรคมะเร็งได้',
   'ธ.ก.ส. เปิดเพจให้บริการสินเชื่อส่วนบุคคล ไม่ต้องใช้หลักทรัพย์ค้ำประกัน',
 ]
 
-export interface CheckState {
-  input: string
-  result: PredictResult | null
-}
-
 interface Props {
   state: CheckState
-  onChange: (state: CheckState) => void
+  onChange: Dispatch<SetStateAction<CheckState>>
+  info: ModelInfo | null
 }
 
-export function CheckPage({ state, onChange }: Props) {
+export function CheckPage({ state, onChange, info }: Props) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -42,13 +48,27 @@ export function CheckPage({ state, onChange }: Props) {
 
     setLoading(true)
     setError(null)
+    let result: PredictResult
     try {
-      const result = await api.predict(title)
-      onChange({ input: state.input, result })
+      result = await api.predict(title)
     } catch (err) {
       setError(errorMessage(err))
+      return
     } finally {
       setLoading(false)
+    }
+
+    // แสดงผลตัดสินทันที แล้วค่อยโหลดคำอธิบายซึ่งใช้เวลานานกว่า
+    onChange((s) => ({ ...s, result, explanation: null, explainError: null }))
+
+    // ถ้าผู้ใช้วิเคราะห์หัวข้ออื่นไปแล้ว ไม่ต้องเอาคำอธิบายเก่ามาแสดง
+    const stillCurrent = (s: CheckState) => s.result === result
+    try {
+      const explanation = await api.explain(title)
+      onChange((s) => (stillCurrent(s) ? { ...s, explanation } : s))
+    } catch (err) {
+      const explainError = errorMessage(err)
+      onChange((s) => (stillCurrent(s) ? { ...s, explainError } : s))
     }
   }
 
@@ -60,7 +80,7 @@ export function CheckPage({ state, onChange }: Props) {
   // แต่ล้างออกเมื่อเลือกตัวอย่างใหม่หรือกดล้าง
   function setInput(input: string, clearResult = false) {
     setError(null)
-    onChange({ input, result: clearResult ? null : state.result })
+    onChange((s) => (clearResult ? { ...EMPTY_CHECK, input } : { ...s, input }))
   }
 
   return (
@@ -146,8 +166,19 @@ export function CheckPage({ state, onChange }: Props) {
       </Card>
 
       {state.result && (
-        <div className="mt-6">
+        <div className="mt-6 space-y-6">
           <VerdictCard result={state.result} />
+          <SimilarFactChecks
+            matches={state.result.similar}
+            total={info?.fact_checks ?? null}
+            verySimilar={info?.very_similar ?? 0.6}
+          />
+          <WordHighlights
+            words={state.explanation}
+            loading={!state.explanation && !state.explainError}
+            error={state.explainError}
+            result={state.result.result}
+          />
         </div>
       )}
 

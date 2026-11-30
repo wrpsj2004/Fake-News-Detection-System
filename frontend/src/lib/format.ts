@@ -15,6 +15,14 @@ export function formatDate(createdAt: string): string {
   return Number.isNaN(date.getTime()) ? createdAt : dateFormat.format(date)
 }
 
+const dayFormat = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' })
+
+// วันที่ "YYYY-MM-DD" ของโพสต์ AFNC
+export function formatDay(day: string): string {
+  const date = new Date(`${day}T00:00:00`)
+  return Number.isNaN(date.getTime()) ? day : dayFormat.format(date)
+}
+
 function csvCell(value: string | number): string {
   let text = String(value)
   // กันไม่ให้ Excel ตีความหัวข้อข่าวเป็นสูตร

@@ -4,19 +4,19 @@ A Thai news headline classifier and web app. Paste a Thai headline and the app e
 
 The web app is a **React + TypeScript** frontend talking to a **FastAPI** backend that serves the model and stores prediction history in SQLite. A single-file Streamlit version is also included for quick demos.
 
-> **สรุปภาษาไทย:** ระบบจำแนกหัวข้อข่าวภาษาไทยว่ามีแนวโน้มเป็นข่าวจริงหรือข่าวปลอม ด้วยโมเดล WangchanBERTa ที่ fine-tune จากหัวข้อข่าวที่ผ่านการตรวจสอบโดยศูนย์ต่อต้านข่าวปลอม ความแม่นยำบนชุดทดสอบรวม **91.64%** พร้อมเว็บแอป React + TypeScript ที่เรียกโมเดลผ่าน FastAPI และบันทึกประวัติการตรวจสอบลงฐานข้อมูล
+> **สรุปภาษาไทย:** ระบบจำแนกหัวข้อข่าวภาษาไทยว่ามีแนวโน้มเป็นข่าวจริงหรือข่าวปลอม ด้วยโมเดล WangchanBERTa ที่ fine-tune จากหัวข้อข่าวที่ผ่านการตรวจสอบโดยศูนย์ต่อต้านข่าวปลอม ความแม่นยำบนชุดทดสอบรวม **90.10%** (ตัดคำตัดสินอย่าง “ข่าวปลอม อย่าแชร์!” ออกจากหัวข้อแล้ว เพื่อไม่ให้โมเดลอ่านคำตอบจากหัวข้อ) พร้อมเว็บแอป React + TypeScript ที่เรียกโมเดลผ่าน FastAPI และบันทึกประวัติการตรวจสอบลงฐานข้อมูล
 
 ## Results
 
-All numbers are accuracy on headlines the model never saw during training. Near-duplicate headlines were removed across splits so the test sets do not leak into training.
+All numbers are accuracy on headlines the model never saw during training. Verdict labels written into headlines (such as "ข่าวปลอม อย่าแชร์!", "Fake news, don't share!") are removed from training and test data, and AFNC headlines that are near-duplicates of each other or of the original data are removed, so the test sets do not leak into training.
 
-| Model | Original test set (1,148) | New AFNC test set (1,459) | Combined (2,607) |
+| Model | Original test set (1,148) | New AFNC test set (1,438) | Combined (2,586) |
 |---|---|---|---|
 | TF-IDF + Logistic Regression (baseline) | 88.07% | – | – |
-| WangchanBERTa v1 (original data) | **91.29%** | 90.06% | 90.60% |
-| **WangchanBERTa v2 (original + AFNC data, used in the app)** | 90.24% | **92.73%** | **91.64%** |
+| WangchanBERTa v1 (original data) | 90.94% | 85.95% | 88.17% |
+| **WangchanBERTa v2 (original + AFNC data, used in the app)** | **91.29%** | **89.15%** | **90.10%** |
 
-v2 confusion on the combined test set: it catches **92.09%** of fake headlines and **90.79%** of real ones. Full results are in [`reports/`](reports/).
+v2 on the combined test set catches **91.88%** of fake headlines and **86.83%** of real ones. Real headlines are harder because about 78% of AFNC's fact-checks are fake news. The original dataset has 43 test headlines with a near-identical headline in its training split; without them v2 scores 89.97% combined. Full results are in [`reports/`](reports/).
 
 ## What I found
 
@@ -24,24 +24,36 @@ v2 confusion on the combined test set: it catches **92.09%** of fake headlines a
 - **Most remaining errors need world knowledge, not better text features.** Real and fake headlines often share the same wording (for example, bank loan announcements), so a headline-only model cannot always tell them apart.
 - **Better Thai word segmentation barely helps.** Replacing `newmm` with the OpenThai LATTE segmenter gave about +0.1–0.2 points, within noise.
 - **A transformer helps.** Fine-tuning WangchanBERTa added about 3 points over the TF-IDF baseline. Averaging 3 seeds did not help further, because the models make the same mistakes.
-- **The data drifts over time.** The v1 model, trained on the original (older) data, drops to 90.06% on recent headlines. Adding 7,295 recent headlines from the Anti-Fake News Center raised that to 92.73%, at a cost of about 1 point on the older test set.
+- **The data drifts over time.** The v1 model, trained on the original (older) data, drops to 85.95% on recent headlines. Adding 7,188 recent headlines from the Anti-Fake News Center raised that to 89.15%, and the older test set improved too (90.94% to 91.29%).
+- **Check what the model is really reading.** About half of AFNC's post titles start with the verdict, such as "ข่าวปลอม อย่าแชร์!" ("Fake news, don't share!"). The first v2 was trained with these labels left in, so it learned to read the label: it scored 99.65% on labelled test headlines but 87.99% on the same headlines without the label, and its reported 91.64% was too high. The word-importance view in the app made this visible, because "ปลอม" (fake) and "แชร์" (share) were its most important words. After removing the labels (and 6 posts whose label contradicted their title) and retraining, v2 scores 91.26% on headlines that none of the models had seen, against 89.52% for the first v2 and 90.08% for v1.
 - **More data is not automatically better.** A public health-news dataset (LimeSoda) in a different style made the model slightly worse, so it was not used.
+- **Showing evidence is more reliable than the model alone, when evidence exists.** For 17% of new test headlines, a fact-check with similarity 0.5 or more already exists, and its verdict matched the true label 98.4% of the time (96.7% at 0.4 or more, covering 33%). The app shows these matches and warns when they disagree with the model.
+- **SHAP explanations are more faithful than leave-one-out.** Deleting the 3 words that Kernel SHAP rated most important lowered the model's log-odds by 3.41 on average, against 2.99 for removing one word at a time and 0.45 for 3 random words (200 test headlines).
 
 ## How it works
 
 ```
 React + TypeScript (frontend/)                FastAPI (api.py)
-┌─────────────────────────────┐   POST /api/predict   ┌──────────────────────────────────────┐
-│ /         Check news        │ ────────────────────▶ │ normalise text (lowercase, ␣ → <_>)  │
-│ /history  History           │   GET /api/history    │ WangchanBERTa tokenizer + classifier │
-│ /about    About             │   GET /api/stats      │ (predictor.py)                       │
-│                             │ ◀──────────────────── │ save result to SQLite (database.py)  │
-└─────────────────────────────┘        JSON           └──────────────────────────────────────┘
+┌─────────────────────────────┐   POST /api/predict   ┌──────────────────────────────────────────┐
+│ /         Check news        │ ────────────────────▶ │ WangchanBERTa verdict (predictor.py)     │
+│ /history  History           │                       │ similar AFNC fact-checks (evidence.py)   │
+│ /about    About             │                       │ save result to SQLite (database.py)      │
+│                             │   POST /api/explain   │                                          │
+│                             │ ────────────────────▶ │ word importance, Kernel SHAP             │
+│                             │   GET /api/history    │                                          │
+│                             │ ◀──────────────────── │                                          │
+└─────────────────────────────┘        JSON           └──────────────────────────────────────────┘
 ```
+
+Each check gives three things:
+
+1. **Verdict.** WangchanBERTa estimates the probability that the headline is fake or real. Predictions below 70% confidence are shown as "unsure".
+2. **Evidence.** The headline is compared with about 13,000 headlines the Anti-Fake News Center (AFNC) has already fact-checked, using character n-gram TF-IDF similarity. Matches with similarity 0.4 or more are listed with AFNC's verdict, the date and a link to the fact-check. If a match of 0.5 or more disagrees with the model, the app warns the user and points to AFNC's verdict instead. Verdict labels such as "ข่าวปลอม อย่าแชร์!" are removed from AFNC titles before comparing, so headlines match on content.
+3. **Explanation.** The headline is split into Thai words (PyThaiNLP `newmm`) and Kernel SHAP estimates how much each word pushed the model towards fake or real, by scoring about 160 versions of the headline with different words removed. Words are highlighted red (towards fake) or green (towards real). This runs as a separate request, so the verdict appears first.
 
 The web app has three pages:
 
-- **Check news** (`/`): enter a headline or pick an example, then see a colour-coded verdict, the probability split, a confidence level and what to do next. Predictions below 70% confidence are shown as "unsure". Press Ctrl + Enter to analyse.
+- **Check news** (`/`): enter a headline or pick an example, then see the verdict with its probability split and advice, matching AFNC fact-checks and the highlighted words. Press Ctrl + Enter to analyse.
 - **History** (`/history`): search, filter by result and download past checks as CSV.
 - **About** (`/about`): how the system works, accuracy and limitations.
 
@@ -111,7 +123,7 @@ streamlit run app.py
 | WangchanBERTa v1 | `src/train_wangchanberta.py` | `models/wangchanberta/` |
 | Seed-ensemble experiment | `src/train_wangchanberta_ensemble.py` | `reports/wangchanberta_ensemble_results.csv` |
 | Fetch Anti-Fake News Center headlines | `src/fetch_afnc.py` | `data/external/afnc/afnc_posts.csv` |
-| Keep only new, non-duplicate headlines | `src/build_afnc_dataset.py` | `data/processed/afnc_new.csv` |
+| Remove verdict labels from titles, keep only new, non-duplicate headlines | `src/build_afnc_dataset.py` | `data/processed/afnc_new.csv` |
 | WangchanBERTa v2 | `src/train_wangchanberta_combined.py` | `models/wangchanberta_v2/` |
 | Compare v1 and v2 on the same test sets | `src/compare_wangchanberta_models.py` | `reports/wangchanberta_model_comparison.csv` |
 
@@ -122,11 +134,13 @@ Run every script from the project root. All splits use `random_state=42`, so the
 | Source | Headlines used | Labels |
 |---|---|---|
 | Original dataset (`data/raw/dataset.csv`) | 5,738 after cleaning | real 2,994 / fake 2,744 |
-| [Anti-Fake News Center](https://www.antifakenewscenter.com/), fetched through its public WordPress API | 7,295 new after removing duplicates and near-duplicates | real 1,564 / fake 5,731 |
+| [Anti-Fake News Center](https://www.antifakenewscenter.com/), fetched through its public WordPress API | 7,188 new after removing verdict labels, duplicates and near-duplicates | real 1,561 / fake 5,627 |
 
 - Labels come from the fact-check tags on each Anti-Fake News Center post. Headlines tagged "distorted" were left out because treating them as fake made real headlines harder to classify.
+- About half of the post titles state the verdict, for example "ข่าวปลอม อย่าแชร์! ..." ("Fake news, don't share! ..."). These labels are removed before training (`strip_verdict` in `evidence.py`). Posts whose title states a different verdict from their tag, and titles that still mention fake news after cleaning (mostly articles about fake news in general), are dropped.
 - The fetch script follows the site's `robots.txt`, requests 100 posts per call and waits 2 seconds between requests.
 - Only headlines are used. The fact-check text under each post states the verdict, so using it would leak the answer.
+- The evidence search uses the full AFNC download (`data/external/afnc/afnc_posts.csv`, about 13,400 headlines including "distorted" ones) when it exists, and otherwise the committed `data/processed/afnc_new.csv` (about 7,300 headlines). Run `python src/fetch_afnc.py` to get the full set.
 - The Anti-Fake News Center does not publish a licence for its content. The headlines in this repository are included for research and educational use only. Please check the source's terms before reusing them.
 
 ## Limitations
@@ -144,8 +158,9 @@ frontend/               React + TypeScript web app (Vite, Tailwind CSS, React Ro
   src/components/       Verdict card, probability bar, shared UI
   src/lib/              Typed API client, types, formatting
   scripts/              Dev helpers used by npm run dev:all
-api.py                  FastAPI backend: /api/predict, /api/history, /api/stats, /api/info
-predictor.py            Model loading and prediction, shared by api.py and app.py
+api.py                  FastAPI backend: /api/predict, /api/explain, /api/history, /api/stats, /api/info
+predictor.py            Model loading, prediction and SHAP word importance, shared by api.py and app.py
+evidence.py             Search for similar headlines AFNC has already fact-checked
 database.py             SQLite prediction history
 app.py                  Streamlit version of the app
 src/                    Data, training and evaluation scripts

@@ -1,4 +1,4 @@
-import type { HistoryItem, ModelInfo, PredictResult, Stats } from './types'
+import type { HistoryItem, ModelInfo, PredictResult, Stats, WordWeight } from './types'
 
 export class ApiError extends Error {}
 
@@ -35,6 +35,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ title }),
     }),
+  explain: (title: string) =>
+    request<{ words: WordWeight[] }>('/api/explain', {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    }).then((response) => response.words),
 }
 
 export function errorMessage(error: unknown): string {

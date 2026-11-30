@@ -16,6 +16,15 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, StringConstraints
 
 from database import init_db, save_prediction, get_history, get_statistics
+from evidence import (
+    MIN_SIMILARITY,
+    STRONG_SIMILARITY,
+    VERY_SIMILAR,
+    conflicts_with,
+    find_similar,
+    index_size,
+    load_index
+)
 from predictor import (
     DEVICE,
     HIGH_CONFIDENCE,
@@ -23,6 +32,7 @@ from predictor import (
     MAX_INPUT_CHARS,
     MODEL_ACCURACY,
     MODEL_NAME,
+    explain_news,
     load_model,
     predict_news
 )
@@ -36,6 +46,7 @@ Label = Literal["ข่าวปลอม", "ข่าวจริง"]
 async def lifespan(_app):
     init_db()
     load_model()   # โหลดโมเดลครั้งเดียวตอนเริ่ม server
+    load_index()   # ดัชนีข่าวที่ AFNC เคยตรวจสอบ
     yield
 
 
@@ -61,6 +72,20 @@ class PredictRequest(BaseModel):
     ]
 
 
+class WordWeight(BaseModel):
+    text: str
+    # > 0 ทำให้โน้มไปทางข่าวปลอม, < 0 ไปทางข่าวจริง, None = ช่องว่าง
+    weight: float | None
+
+
+class FactCheck(BaseModel):
+    title: str
+    verdict: Literal["ข่าวปลอม", "ข่าวจริง", "ข่าวบิดเบือน"]
+    date: str | None
+    link: str
+    similarity: float
+
+
 class PredictResponse(BaseModel):
     title: str
     result: Label
@@ -69,6 +94,13 @@ class PredictResponse(BaseModel):
     fake_probability: float
     real_probability: float
     processed_text: str
+    similar: list[FactCheck]
+    # ข่าวที่ AFNC ตรวจสอบแล้วและคล้ายมาก (>= STRONG_SIMILARITY) ให้ผลต่างจากโมเดล
+    evidence_conflict: bool
+
+
+class ExplainResponse(BaseModel):
+    words: list[WordWeight]
 
 
 class HistoryItem(BaseModel):
@@ -94,6 +126,10 @@ class ModelInfo(BaseModel):
     max_input_chars: int
     low_confidence: float
     high_confidence: float
+    fact_checks: int
+    min_similarity: float
+    strong_similarity: float
+    very_similar: float
 
 
 # ==========================================
@@ -108,7 +144,11 @@ def info():
         device=DEVICE.type,
         max_input_chars=MAX_INPUT_CHARS,
         low_confidence=LOW_CONFIDENCE,
-        high_confidence=HIGH_CONFIDENCE
+        high_confidence=HIGH_CONFIDENCE,
+        fact_checks=index_size(),
+        min_similarity=MIN_SIMILARITY,
+        strong_similarity=STRONG_SIMILARITY,
+        very_similar=VERY_SIMILAR
     )
 
 
@@ -126,7 +166,21 @@ def predict(request: PredictRequest):
         real_probability=result["real_probability"]
     )
 
-    return PredictResponse(title=request.title, **result)
+    similar = find_similar(request.title)
+
+    return PredictResponse(
+        title=request.title,
+        **result,
+        similar=similar,
+        evidence_conflict=conflicts_with(result["result"], similar)
+    )
+
+
+@app.post("/api/explain", response_model=ExplainResponse)
+def explain(request: PredictRequest):
+    # แยกจาก /api/predict เพราะใช้เวลานานกว่า (โมเดลต้องอ่านหัวข้อราว 160 แบบ)
+    # หน้าเว็บจึงแสดงผลตัดสินได้ทันที แล้วค่อยแสดงคำที่มีผลตามมา
+    return ExplainResponse(words=explain_news(request.title))
 
 
 @app.get("/api/history", response_model=list[HistoryItem])

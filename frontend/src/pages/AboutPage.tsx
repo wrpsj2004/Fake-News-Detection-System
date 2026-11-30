@@ -4,16 +4,25 @@ import { Card, PageHeading } from '../components/ui'
 import { number, percent } from '../lib/format'
 
 const STEPS = [
-  { title: 'รับหัวข้อข่าว', text: 'ผู้ใช้วางหัวข้อข่าวภาษาไทยที่ต้องการตรวจสอบ' },
-  { title: 'ตัดคำและวิเคราะห์', text: 'WangchanBERTa อ่านความหมายของประโยคทั้งหัวข้อ' },
-  { title: 'ประเมินผล', text: 'แสดงความน่าจะเป็นว่าเป็นข่าวจริงหรือข่าวปลอม' },
+  {
+    title: 'วิเคราะห์ด้วย AI',
+    text: 'WangchanBERTa อ่านหัวข้อทั้งประโยค แล้วประเมินความน่าจะเป็นว่าเป็นข่าวจริงหรือข่าวปลอม',
+  },
+  {
+    title: 'ค้นหาหลักฐาน',
+    text: 'เทียบกับข่าวกว่า 13,000 หัวข้อที่ศูนย์ต่อต้านข่าวปลอมตรวจสอบแล้ว พร้อมลิงก์ไปยังผลการตรวจสอบ',
+  },
+  {
+    title: 'อธิบายเหตุผล',
+    text: 'ไฮไลต์คำที่มีผลต่อการตัดสินของโมเดลมากที่สุด ด้วยวิธี SHAP',
+  },
 ]
 
 // reports/wangchanberta_v2_results.csv
 const ACCURACY = [
-  { name: 'ข่าวใหม่จาก AFNC (2563–2569)', samples: 1459, accuracy: 92.73 },
-  { name: 'ชุดข้อมูลเดิม', samples: 1148, accuracy: 90.24 },
-  { name: 'รวมทั้งหมด', samples: 2607, accuracy: 91.64 },
+  { name: 'ข่าวใหม่จาก AFNC (2563–2569)', samples: 1438, accuracy: 89.15 },
+  { name: 'ชุดข้อมูลเดิม', samples: 1148, accuracy: 91.29 },
+  { name: 'รวมทั้งหมด', samples: 2586, accuracy: 90.10 },
 ]
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -76,8 +85,9 @@ export function AboutPage() {
           </table>
         </Card>
         <p className="mt-2 text-sm text-slate-500">
-          ทดสอบกับหัวข้อข่าวที่โมเดลไม่เคยเห็นระหว่างการเทรน เทียบกับ TF-IDF + Logistic Regression
-          ที่ได้ 88.07% บนชุดข้อมูลเดิม
+          ทดสอบกับหัวข้อข่าวที่โมเดลไม่เคยเห็นระหว่างการเทรน โดยตัดคำตัดสินในหัวข้อ (เช่น “ข่าวปลอม
+          อย่าแชร์!”) ออกแล้ว เพื่อไม่ให้โมเดลอ่านคำตอบจากหัวข้อ เทียบกับ TF-IDF + Logistic
+          Regression ที่ได้ 88.07% บนชุดข้อมูลเดิม
         </p>
       </Section>
 

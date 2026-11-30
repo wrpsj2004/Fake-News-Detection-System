@@ -1,5 +1,6 @@
 import random
 import re
+import sys
 import time
 
 import numpy as np
@@ -19,6 +20,9 @@ from transformers import (
     AutoModelForSequenceClassification,
     get_linear_schedule_with_warmup
 )
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from evidence import strip_verdict  # noqa: E402
 
 # ==========================================
 # 1. CONFIG
@@ -64,6 +68,10 @@ def preprocess_text(text):
 def load_and_split(path):
     df = pd.read_csv(path)
     df = df.dropna(subset=["Title", "Verification_Status"]).copy()
+    # ตัดคำตัดสินในหัวข้อ เช่น "ข่าวปลอม อย่าแชร์!" ไม่ให้โมเดลอ่านคำตอบจากหัวข้อ
+    # (afnc_new.csv ตัดไว้แล้ว ข้อมูลเดิมมีราว 50 หัวข้อ) ไม่ตัดแถวทิ้ง
+    # เพื่อให้การแบ่ง Train/Test เหมือนเดิมทุกประการ
+    df["Title"] = df["Title"].map(strip_verdict)
     df["Label"] = df["Verification_Status"].map(label_mapping)
 
     if df["Label"].isna().any():
@@ -95,7 +103,7 @@ print("Device:", device)
 # 2. LOAD DATA
 # ==========================================
 
-# ข้อมูลเดิม: แบ่งเหมือนเดิมทุกประการ เพื่อให้ Test set เดิมเทียบกับ 91.29% ได้
+# ข้อมูลเดิม: แบ่งเหมือนเดิมทุกประการ เพื่อให้เทียบกับ v1 บน Test set เดิมได้
 base_train, base_val, base_test = load_and_split(BASE_PATH)
 
 # ข้อมูลใหม่จาก AFNC (ตัดหัวข้อที่ซ้ำหรือเกือบซ้ำกับข้อมูลเดิมแล้ว)

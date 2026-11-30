@@ -4,7 +4,8 @@ import { BadgeCheck, History, Info, Search, ShieldCheck } from 'lucide-react'
 import { api } from './lib/api'
 import type { ModelInfo } from './lib/types'
 import { AboutPage } from './pages/AboutPage'
-import { CheckPage, type CheckState } from './pages/CheckPage'
+import { EMPTY_CHECK, type CheckState } from './lib/checkState'
+import { CheckPage } from './pages/CheckPage'
 import { HistoryPage } from './pages/HistoryPage'
 
 const NAV = [
@@ -15,7 +16,7 @@ const NAV = [
 
 export default function App() {
   // เก็บไว้ที่ App เพื่อให้ผลล่าสุดยังอยู่เมื่อสลับหน้า
-  const [check, setCheck] = useState<CheckState>({ input: '', result: null })
+  const [check, setCheck] = useState<CheckState>(EMPTY_CHECK)
   const [info, setInfo] = useState<ModelInfo | null>(null)
 
   useEffect(() => {
@@ -62,7 +63,7 @@ export default function App() {
         )}
 
         <Routes>
-          <Route path="/" element={<CheckPage state={check} onChange={setCheck} />} />
+          <Route path="/" element={<CheckPage state={check} onChange={setCheck} info={info} />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route
