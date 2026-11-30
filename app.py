@@ -37,9 +37,10 @@ init_db()
 # 3. LOAD MODEL
 # ==========================================
 
-# WangchanBERTa ที่ fine-tune แล้ว (src/train_wangchanberta.py)
-# Test Accuracy 91.29%
-MODEL_DIR = "models/wangchanberta"
+# WangchanBERTa v2: fine-tune ด้วยข้อมูลเดิม + ข้อมูลใหม่จาก AFNC
+# (src/train_wangchanberta_combined.py)
+# Test Accuracy: รวม 91.64% | ข่าวใหม่ AFNC 92.73% | ชุดเดิม 90.24%
+MODEL_DIR = "models/wangchanberta_v2"
 MAX_LENGTH = 128
 
 DEVICE = torch.device(
@@ -341,5 +342,5 @@ with tab2:
 st.divider()
 
 st.caption(
-    "Thai Fake News Detection | WangchanBERTa (Test Accuracy 91.29%)"
+    "Thai Fake News Detection | WangchanBERTa v2 (Test Accuracy 91.64%)"
 )
