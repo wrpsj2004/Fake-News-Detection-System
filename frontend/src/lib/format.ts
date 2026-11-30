@@ -1,0 +1,54 @@
+import type { HistoryItem } from './types'
+
+export const percent = (value: number, digits = 1) => `${value.toFixed(digits)}%`
+
+export const number = (value: number) => value.toLocaleString('th-TH')
+
+const dateFormat = new Intl.DateTimeFormat('th-TH', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+})
+
+// created_at จาก SQLite เป็นเวลาท้องถิ่นรูปแบบ "YYYY-MM-DD HH:MM:SS"
+export function formatDate(createdAt: string): string {
+  const date = new Date(createdAt.replace(' ', 'T'))
+  return Number.isNaN(date.getTime()) ? createdAt : dateFormat.format(date)
+}
+
+function csvCell(value: string | number): string {
+  let text = String(value)
+  // กันไม่ให้ Excel ตีความหัวข้อข่าวเป็นสูตร
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`
+  return `"${text.replaceAll('"', '""')}"`
+}
+
+export function downloadHistoryCsv(items: HistoryItem[]): void {
+  const header = [
+    'ID',
+    'หัวข้อข่าว',
+    'ผลการจำแนก',
+    'ความมั่นใจ (%)',
+    'ข่าวปลอม (%)',
+    'ข่าวจริง (%)',
+    'วันที่ตรวจสอบ',
+  ]
+  const rows = items.map((item) => [
+    item.id,
+    item.title,
+    item.result,
+    item.confidence.toFixed(2),
+    item.fake_probability.toFixed(2),
+    item.real_probability.toFixed(2),
+    item.created_at,
+  ])
+  const csv = [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')
+
+  // BOM เพื่อให้ Excel อ่านภาษาไทยได้ถูกต้อง
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = 'fake_news_history.csv'
+  link.click()
+  URL.revokeObjectURL(url)
+}

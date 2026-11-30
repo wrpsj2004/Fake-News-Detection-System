@@ -1,21 +1,21 @@
 
 import html
-import re
 
 import streamlit as st
 import pandas as pd
-import torch
-
-from transformers import (
-    AutoTokenizer,
-    AutoModelForSequenceClassification
-)
 
 from database import (
     init_db,
     save_prediction,
     get_history,
     get_statistics
+)
+from predictor import (
+    MODEL_ACCURACY,
+    MAX_INPUT_CHARS,
+    LOW_CONFIDENCE,
+    load_model,
+    predict_news
 )
 
 # ==========================================
@@ -98,24 +98,8 @@ st.markdown(
 init_db()
 
 # ==========================================
-# 4. LOAD MODEL
+# 4. LOAD MODEL (predictor.py)
 # ==========================================
-
-# WangchanBERTa v2: fine-tune ด้วยข้อมูลเดิม + ข้อมูลใหม่จาก AFNC
-# (src/train_wangchanberta_combined.py)
-# Test Accuracy: รวม 91.64% | ข่าวใหม่ AFNC 92.73% | ชุดเดิม 90.24%
-MODEL_DIR = "models/wangchanberta_v2"
-MODEL_ACCURACY = 91.64
-MAX_LENGTH = 128
-MAX_INPUT_CHARS = 300
-
-# ต่ำกว่าระดับนี้ถือว่าโมเดล "ไม่แน่ใจ"
-LOW_CONFIDENCE = 70
-HIGH_CONFIDENCE = 90
-
-DEVICE = torch.device(
-    "cuda" if torch.cuda.is_available() else "cpu"
-)
 
 EXAMPLE_HEADLINES = [
     "ธนาคารแจกเงินให้ประชาชนทุกคนผ่านลิงก์ออนไลน์",
@@ -124,88 +108,9 @@ EXAMPLE_HEADLINES = [
     "ธ.ก.ส. เปิดเพจให้บริการสินเชื่อส่วนบุคคล ไม่ต้องใช้หลักทรัพย์ค้ำประกัน"
 ]
 
-
-@st.cache_resource(show_spinner="กำลังโหลดโมเดล AI...")
-def load_model():
-
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_DIR)
-
-    model = AutoModelForSequenceClassification.from_pretrained(
-        MODEL_DIR
-    ).to(DEVICE)
-
-    model.eval()
-
-    return model, tokenizer
-
-
-model, tokenizer = load_model()
-
-# ==========================================
-# 5. PREPROCESS TEXT
-# ==========================================
-
-def preprocess_text(text):
-
-    # ต้องตรงกับตอนเทรน: ตัวพิมพ์เล็ก และแทนช่องว่างด้วย <_>
-    text = str(text).strip().lower()
-    text = re.sub(r"\s+", " ", text)
-
-    return text.replace(" ", "<_>")
-
-
-def display_tokens(model_text):
-
-    # แสดงคำที่โมเดลตัดได้ โดยตัดสัญลักษณ์พิเศษ ▁ และ <_> ออก
-    tokens = tokenizer.tokenize(model_text)
-
-    words = [
-        token.lstrip("▁")
-        for token in tokens
-        if token not in ("▁", "<_>")
-    ]
-
-    return " ".join(word for word in words if word)
-
-
-# ==========================================
-# 6. PREDICTION
-# ==========================================
-
-def predict_news(title):
-
-    model_text = preprocess_text(title)
-
-    inputs = tokenizer(
-        model_text,
-        truncation=True,
-        max_length=MAX_LENGTH,
-        return_tensors="pt"
-    ).to(DEVICE)
-
-    with torch.no_grad():
-        logits = model(**inputs).logits
-
-    probabilities = torch.softmax(logits, dim=-1)[0].cpu().tolist()
-
-    # 0 = ข่าวปลอม, 1 = ข่าวจริง
-    fake_probability = probabilities[0]
-    real_probability = probabilities[1]
-
-    prediction = int(real_probability > fake_probability)
-
-    labels = {
-        0: "ข่าวปลอม",
-        1: "ข่าวจริง"
-    }
-
-    return {
-        "processed_text": display_tokens(model_text),
-        "result": labels[prediction],
-        "confidence": max(probabilities) * 100,
-        "fake_probability": fake_probability * 100,
-        "real_probability": real_probability * 100
-    }
+# load_model() ถูก cache ไว้ใน predictor.py จึงโหลดครั้งเดียวต่อ process
+with st.spinner("กำลังโหลดโมเดล AI..."):
+    load_model()
 
 
 # ==========================================
@@ -231,15 +136,11 @@ def clear_input():
     st.session_state.pop("last_title", None)
 
 
-def confidence_level(confidence):
-
-    if confidence >= HIGH_CONFIDENCE:
-        return "ความมั่นใจสูง"
-
-    if confidence >= LOW_CONFIDENCE:
-        return "ความมั่นใจปานกลาง"
-
-    return "ความมั่นใจต่ำ"
+CONFIDENCE_TEXT = {
+    "high": "ความมั่นใจสูง",
+    "medium": "ความมั่นใจปานกลาง",
+    "low": "ความมั่นใจต่ำ"
+}
 
 
 def render_verdict(result, title):
@@ -265,7 +166,7 @@ def render_verdict(result, title):
         <div class="verdict {css_class}">
             <div class="label">ผลการวิเคราะห์</div>
             <div class="result">{icon} {headline}</div>
-            <div class="level">{confidence_level(confidence)} · {confidence:.1f}%</div>
+            <div class="level">{CONFIDENCE_TEXT[result['confidence_level']]} · {confidence:.1f}%</div>
             <div class="title">“{html.escape(title)}”</div>
         </div>
         """,

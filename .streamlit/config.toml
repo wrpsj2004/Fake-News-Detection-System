@@ -1,6 +1,6 @@
 [theme]
 primaryColor = "#2563eb"
-borderRadius = "medium"
+baseRadius = "medium"
 
 [client]
 toolbarMode = "minimal"

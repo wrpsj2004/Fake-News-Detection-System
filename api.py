@@ -1,0 +1,177 @@
+"""FastAPI backend for the React frontend in frontend/.
+
+Run:  uvicorn api:app --reload
+Docs: http://127.0.0.1:8000/docs
+
+If frontend/dist exists (after `npm run build` in frontend/), this server
+also serves the built web app at http://127.0.0.1:8000/.
+"""
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, StringConstraints
+
+from database import init_db, save_prediction, get_history, get_statistics
+from predictor import (
+    DEVICE,
+    HIGH_CONFIDENCE,
+    LOW_CONFIDENCE,
+    MAX_INPUT_CHARS,
+    MODEL_ACCURACY,
+    MODEL_NAME,
+    load_model,
+    predict_news
+)
+
+FRONTEND_DIST = Path(__file__).resolve().parent / "frontend" / "dist"
+
+Label = Literal["ข่าวปลอม", "ข่าวจริง"]
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    init_db()
+    load_model()   # โหลดโมเดลครั้งเดียวตอนเริ่ม server
+    yield
+
+
+app = FastAPI(
+    title="Thai Fake News Detection API",
+    version="2.0.0",
+    lifespan=lifespan
+)
+
+
+# ==========================================
+# SCHEMAS
+# ==========================================
+
+class PredictRequest(BaseModel):
+    title: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=MAX_INPUT_CHARS
+        )
+    ]
+
+
+class PredictResponse(BaseModel):
+    title: str
+    result: Label
+    confidence: float
+    confidence_level: Literal["high", "medium", "low"]
+    fake_probability: float
+    real_probability: float
+    processed_text: str
+
+
+class HistoryItem(BaseModel):
+    id: int
+    title: str
+    result: Label
+    confidence: float
+    fake_probability: float
+    real_probability: float
+    created_at: str
+
+
+class Stats(BaseModel):
+    total: int
+    real: int
+    fake: int
+
+
+class ModelInfo(BaseModel):
+    model: str
+    accuracy: float
+    device: str
+    max_input_chars: int
+    low_confidence: float
+    high_confidence: float
+
+
+# ==========================================
+# API
+# ==========================================
+
+@app.get("/api/info", response_model=ModelInfo)
+def info():
+    return ModelInfo(
+        model=MODEL_NAME,
+        accuracy=MODEL_ACCURACY,
+        device=DEVICE.type,
+        max_input_chars=MAX_INPUT_CHARS,
+        low_confidence=LOW_CONFIDENCE,
+        high_confidence=HIGH_CONFIDENCE
+    )
+
+
+@app.post("/api/predict", response_model=PredictResponse)
+def predict(request: PredictRequest):
+    # def ธรรมดา (ไม่ใช่ async) เพื่อให้ FastAPI รันโมเดลใน threadpool
+    result = predict_news(request.title)
+
+    save_prediction(
+        title=request.title,
+        processed_text=result["processed_text"],
+        prediction=result["result"],
+        confidence=result["confidence"],
+        fake_probability=result["fake_probability"],
+        real_probability=result["real_probability"]
+    )
+
+    return PredictResponse(title=request.title, **result)
+
+
+@app.get("/api/history", response_model=list[HistoryItem])
+def history(limit: Annotated[int, Query(ge=1, le=1000)] = 100):
+    return [
+        HistoryItem(
+            id=row[0],
+            title=row[1],
+            result=row[2],
+            confidence=row[3],
+            fake_probability=row[4],
+            real_probability=row[5],
+            created_at=row[6]
+        )
+        for row in get_history(limit=limit)
+    ]
+
+
+@app.get("/api/stats", response_model=Stats)
+def stats():
+    total, real, fake = get_statistics()
+    return Stats(total=total, real=real, fake=fake)
+
+
+@app.get("/api/{path:path}", include_in_schema=False)
+def api_not_found(path):
+    raise HTTPException(status_code=404, detail="Not found")
+
+
+# ==========================================
+# BUILT FRONTEND (production)
+# ==========================================
+
+@app.get("/{path:path}", include_in_schema=False)
+def frontend(path):
+    if not FRONTEND_DIST.is_dir():
+        raise HTTPException(
+            status_code=404,
+            detail="Frontend not built. Run `npm run build` in frontend/, "
+                   "or use the Vite dev server on port 5173."
+        )
+
+    file = (FRONTEND_DIST / path).resolve()
+    if path and file.is_file() and file.is_relative_to(FRONTEND_DIST):
+        return FileResponse(file)
+
+    # เส้นทางของ React Router เช่น /history ให้ส่ง index.html
+    return FileResponse(FRONTEND_DIST / "index.html")

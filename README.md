@@ -2,7 +2,9 @@
 
 A Thai news headline classifier and web app. Paste a Thai headline and the app estimates whether it is likely real or fake, using a fine-tuned **WangchanBERTa** model trained on fact-checked headlines from Thailand's Anti-Fake News Center.
 
-> **สรุปภาษาไทย:** ระบบจำแนกหัวข้อข่าวภาษาไทยว่ามีแนวโน้มเป็นข่าวจริงหรือข่าวปลอม ด้วยโมเดล WangchanBERTa ที่ fine-tune จากหัวข้อข่าวที่ผ่านการตรวจสอบโดยศูนย์ต่อต้านข่าวปลอม ความแม่นยำบนชุดทดสอบรวม **91.64%** พร้อมเว็บแอป Streamlit ที่บันทึกประวัติการตรวจสอบลงฐานข้อมูล
+The web app is a **React + TypeScript** frontend talking to a **FastAPI** backend that serves the model and stores prediction history in SQLite. A single-file Streamlit version is also included for quick demos.
+
+> **สรุปภาษาไทย:** ระบบจำแนกหัวข้อข่าวภาษาไทยว่ามีแนวโน้มเป็นข่าวจริงหรือข่าวปลอม ด้วยโมเดล WangchanBERTa ที่ fine-tune จากหัวข้อข่าวที่ผ่านการตรวจสอบโดยศูนย์ต่อต้านข่าวปลอม ความแม่นยำบนชุดทดสอบรวม **91.64%** พร้อมเว็บแอป React + TypeScript ที่เรียกโมเดลผ่าน FastAPI และบันทึกประวัติการตรวจสอบลงฐานข้อมูล
 
 ## Results
 
@@ -28,33 +30,26 @@ v2 confusion on the combined test set: it catches **92.09%** of fake headlines a
 ## How it works
 
 ```
-Thai headline
-   │
-   ▼
-Normalise text (lowercase, spaces → <_>)
-   │
-   ▼
-WangchanBERTa tokenizer (SentencePiece)
-   │
-   ▼
-Fine-tuned WangchanBERTa classifier
-   │
-   ▼
-P(fake), P(real) → verdict, confidence level and advice in the app
-   │
-   ▼
-Saved to SQLite history
+React + TypeScript (frontend/)                FastAPI (api.py)
+┌─────────────────────────────┐   POST /api/predict   ┌──────────────────────────────────────┐
+│ /         Check news        │ ────────────────────▶ │ normalise text (lowercase, ␣ → <_>)  │
+│ /history  History           │   GET /api/history    │ WangchanBERTa tokenizer + classifier │
+│ /about    About             │   GET /api/stats      │ (predictor.py)                       │
+│                             │ ◀──────────────────── │ save result to SQLite (database.py)  │
+└─────────────────────────────┘        JSON           └──────────────────────────────────────┘
 ```
 
-The app has three tabs:
+The web app has three pages:
 
-- **Check news**: enter a headline or pick an example, then see a colour-coded verdict, the probability split, a confidence level and what to do next. Predictions below 70% confidence are shown as "unsure".
-- **History**: search, filter by result and download past checks as CSV.
-- **About**: how the system works, accuracy and limitations.
+- **Check news** (`/`): enter a headline or pick an example, then see a colour-coded verdict, the probability split, a confidence level and what to do next. Predictions below 70% confidence are shown as "unsure". Press Ctrl + Enter to analyse.
+- **History** (`/history`): search, filter by result and download past checks as CSV.
+- **About** (`/about`): how the system works, accuracy and limitations.
+
+The pages work on phones and follow the system's light or dark mode. Interactive API docs are at `/docs` while the backend is running.
 
 ## Getting started
 
-Requirements: Python 3.12. An NVIDIA GPU is recommended for training; the app also runs on CPU.
+Requirements: Python 3.12 and Node.js 22.12 or later. An NVIDIA GPU is recommended for training; the app also runs on CPU.
 
 ```bash
 git clone https://github.com/wrpsj2004/Fake-News-Detection-System.git
@@ -79,6 +74,27 @@ python src/train_wangchanberta_combined.py
 This downloads the base model from Hugging Face, fine-tunes it for 3 epochs and saves it to `models/wangchanberta_v2/`. It took about 45 minutes on a GTX 1650 (4 GB).
 
 ### Run the app
+
+During development, start the backend and the frontend together with one command:
+
+```bash
+cd frontend
+npm install        # first time only
+npm run dev:all
+# open http://localhost:5173 once Vite prints its URL
+```
+
+`dev:all` starts the API with the project's `.venv`, waits until the model has loaded (about 10 seconds), then starts Vite, which forwards `/api` requests to port 8000. Press Ctrl + C to stop both. To run them in separate terminals instead, use `npm run dev:api` and `npm run dev`.
+
+To serve everything from one server, build the frontend once. `api.py` then serves the built pages too:
+
+```bash
+cd frontend && npm run build && cd ..
+uvicorn api:app
+# open http://127.0.0.1:8000
+```
+
+The Streamlit version uses the same model and history database:
 
 ```bash
 streamlit run app.py
@@ -123,8 +139,15 @@ Run every script from the project root. All splits use `random_state=42`, so the
 ## Project structure
 
 ```
-app.py                  Streamlit web app
+frontend/               React + TypeScript web app (Vite, Tailwind CSS, React Router)
+  src/pages/            Check news, History and About pages
+  src/components/       Verdict card, probability bar, shared UI
+  src/lib/              Typed API client, types, formatting
+  scripts/              Dev helpers used by npm run dev:all
+api.py                  FastAPI backend: /api/predict, /api/history, /api/stats, /api/info
+predictor.py            Model loading and prediction, shared by api.py and app.py
 database.py             SQLite prediction history
+app.py                  Streamlit version of the app
 src/                    Data, training and evaluation scripts
 data/raw/               Original dataset
 data/processed/         Cleaned data, features and the AFNC subset
@@ -135,4 +158,7 @@ reports/                Accuracy and confusion-matrix results
 
 ## Tech stack
 
-Python · PyTorch · Hugging Face Transformers · WangchanBERTa · scikit-learn · PyThaiNLP · pandas · Streamlit · SQLite
+- **Machine learning:** Python · PyTorch · Hugging Face Transformers · WangchanBERTa · scikit-learn · PyThaiNLP · pandas
+- **Backend:** FastAPI · Pydantic · SQLite
+- **Frontend:** React 19 · TypeScript · Vite · Tailwind CSS · React Router
+- **Alternative UI:** Streamlit
