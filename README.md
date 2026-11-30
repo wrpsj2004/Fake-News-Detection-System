@@ -1,0 +1,138 @@
+# Thai Fake News Detection
+
+A Thai news headline classifier and web app. Paste a Thai headline and the app estimates whether it is likely real or fake, using a fine-tuned **WangchanBERTa** model trained on fact-checked headlines from Thailand's Anti-Fake News Center.
+
+> **สรุปภาษาไทย:** ระบบจำแนกหัวข้อข่าวภาษาไทยว่ามีแนวโน้มเป็นข่าวจริงหรือข่าวปลอม ด้วยโมเดล WangchanBERTa ที่ fine-tune จากหัวข้อข่าวที่ผ่านการตรวจสอบโดยศูนย์ต่อต้านข่าวปลอม ความแม่นยำบนชุดทดสอบรวม **91.64%** พร้อมเว็บแอป Streamlit ที่บันทึกประวัติการตรวจสอบลงฐานข้อมูล
+
+## Results
+
+All numbers are accuracy on headlines the model never saw during training. Near-duplicate headlines were removed across splits so the test sets do not leak into training.
+
+| Model | Original test set (1,148) | New AFNC test set (1,459) | Combined (2,607) |
+|---|---|---|---|
+| TF-IDF + Logistic Regression (baseline) | 88.07% | – | – |
+| WangchanBERTa v1 (original data) | **91.29%** | 90.06% | 90.60% |
+| **WangchanBERTa v2 (original + AFNC data, used in the app)** | 90.24% | **92.73%** | **91.64%** |
+
+v2 confusion on the combined test set: it catches **92.09%** of fake headlines and **90.79%** of real ones. Full results are in [`reports/`](reports/).
+
+## What I found
+
+- **Classical models plateau around 89–90%.** TF-IDF with word and character n-grams, Logistic Regression, Linear SVM and a stacked ensemble all landed between 88% and 90% in 5-fold cross-validation.
+- **Most remaining errors need world knowledge, not better text features.** Real and fake headlines often share the same wording (for example, bank loan announcements), so a headline-only model cannot always tell them apart.
+- **Better Thai word segmentation barely helps.** Replacing `newmm` with the OpenThai LATTE segmenter gave about +0.1–0.2 points, within noise.
+- **A transformer helps.** Fine-tuning WangchanBERTa added about 3 points over the TF-IDF baseline. Averaging 3 seeds did not help further, because the models make the same mistakes.
+- **The data drifts over time.** The v1 model, trained on the original (older) data, drops to 90.06% on recent headlines. Adding 7,295 recent headlines from the Anti-Fake News Center raised that to 92.73%, at a cost of about 1 point on the older test set.
+- **More data is not automatically better.** A public health-news dataset (LimeSoda) in a different style made the model slightly worse, so it was not used.
+
+## How it works
+
+```
+Thai headline
+   │
+   ▼
+Normalise text (lowercase, spaces → <_>)
+   │
+   ▼
+WangchanBERTa tokenizer (SentencePiece)
+   │
+   ▼
+Fine-tuned WangchanBERTa classifier
+   │
+   ▼
+P(fake), P(real) → verdict, confidence level and advice in the app
+   │
+   ▼
+Saved to SQLite history
+```
+
+The app has three tabs:
+
+- **Check news**: enter a headline or pick an example, then see a colour-coded verdict, the probability split, a confidence level and what to do next. Predictions below 70% confidence are shown as "unsure".
+- **History**: search, filter by result and download past checks as CSV.
+- **About**: how the system works, accuracy and limitations.
+
+## Getting started
+
+Requirements: Python 3.12. An NVIDIA GPU is recommended for training; the app also runs on CPU.
+
+```bash
+git clone https://github.com/wrpsj2004/Fake-News-Detection-System.git
+cd Fake-News-Detection-System
+python -m venv .venv
+.venv\Scripts\activate          # Windows
+# source .venv/bin/activate     # macOS / Linux
+
+# For GPU training, install the CUDA build of PyTorch first:
+pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+pip install -r requirements.txt
+```
+
+### Train the model
+
+The trained weights (about 400 MB) are not stored in this repository because they exceed GitHub's file size limit, so train the model once before running the app:
+
+```bash
+python src/train_wangchanberta_combined.py
+```
+
+This downloads the base model from Hugging Face, fine-tunes it for 3 epochs and saves it to `models/wangchanberta_v2/`. It took about 45 minutes on a GTX 1650 (4 GB).
+
+### Run the app
+
+```bash
+streamlit run app.py
+```
+
+## Reproducing the pipeline
+
+| Step | Script | Output |
+|---|---|---|
+| Clean the raw dataset, drop duplicates and conflicting labels | `src/clean_dataset.py` | `data/processed/clean_dataset.csv` |
+| Thai word segmentation (newmm) | `src/preprocess_dataset.py` | `data/processed/tokenized_dataset.csv` |
+| TF-IDF features | `src/prepare_features.py` | `data/processed/X_*_tfidf.npz` |
+| Baseline models | `src/train_models.py` | `models/*.joblib`, `reports/model_comparison.csv` |
+| WangchanBERTa v1 | `src/train_wangchanberta.py` | `models/wangchanberta/` |
+| Seed-ensemble experiment | `src/train_wangchanberta_ensemble.py` | `reports/wangchanberta_ensemble_results.csv` |
+| Fetch Anti-Fake News Center headlines | `src/fetch_afnc.py` | `data/external/afnc/afnc_posts.csv` |
+| Keep only new, non-duplicate headlines | `src/build_afnc_dataset.py` | `data/processed/afnc_new.csv` |
+| WangchanBERTa v2 | `src/train_wangchanberta_combined.py` | `models/wangchanberta_v2/` |
+| Compare v1 and v2 on the same test sets | `src/compare_wangchanberta_models.py` | `reports/wangchanberta_model_comparison.csv` |
+
+Run every script from the project root. All splits use `random_state=42`, so the test sets are identical across experiments.
+
+## Data
+
+| Source | Headlines used | Labels |
+|---|---|---|
+| Original dataset (`data/raw/dataset.csv`) | 5,738 after cleaning | real 2,994 / fake 2,744 |
+| [Anti-Fake News Center](https://www.antifakenewscenter.com/), fetched through its public WordPress API | 7,295 new after removing duplicates and near-duplicates | real 1,564 / fake 5,731 |
+
+- Labels come from the fact-check tags on each Anti-Fake News Center post. Headlines tagged "distorted" were left out because treating them as fake made real headlines harder to classify.
+- The fetch script follows the site's `robots.txt`, requests 100 posts per call and waits 2 seconds between requests.
+- Only headlines are used. The fact-check text under each post states the verdict, so using it would leak the answer.
+- The Anti-Fake News Center does not publish a licence for its content. The headlines in this repository are included for research and educational use only. Please check the source's terms before reusing them.
+
+## Limitations
+
+- The model judges the **wording of a headline**. It does not search for or verify facts, so it should support human judgement, not replace it.
+- Real headlines that sound like scams, such as loan or cash-handout announcements, are the most common errors.
+- Topics that never appeared in the training data may be less accurate than the test results suggest.
+- The model was trained on headlines up to November 2026 and will need retraining as new types of fake news appear.
+
+## Project structure
+
+```
+app.py                  Streamlit web app
+database.py             SQLite prediction history
+src/                    Data, training and evaluation scripts
+data/raw/               Original dataset
+data/processed/         Cleaned data, features and the AFNC subset
+models/                 Baseline models and WangchanBERTa config/tokenizer
+reports/                Accuracy and confusion-matrix results
+.streamlit/config.toml  App theme
+```
+
+## Tech stack
+
+Python · PyTorch · Hugging Face Transformers · WangchanBERTa · scikit-learn · PyThaiNLP · pandas · Streamlit · SQLite
