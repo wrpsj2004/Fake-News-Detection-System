@@ -1,1 +1,11 @@
 /.venv
+
+# Python cache
+__pycache__/
+
+# WangchanBERTa weights (402 MB, over GitHub's 100 MB limit)
+# Recreate with: python src/train_wangchanberta.py
+models/wangchanberta/model.safetensors
+
+# App prediction history (created on first run)
+database/fake_news.db
