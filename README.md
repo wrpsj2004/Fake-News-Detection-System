@@ -35,11 +35,11 @@ v2 on the combined test set catches **91.88%** of fake headlines and **86.83%** 
 ```
 React + TypeScript (frontend/)                FastAPI (api.py)
 ┌─────────────────────────────┐   POST /api/predict   ┌──────────────────────────────────────────┐
-│ /         Check news        │ ────────────────────▶ │ WangchanBERTa verdict (predictor.py)     │
-│ /history  History           │                       │ similar AFNC fact-checks (evidence.py)   │
-│ /about    About             │                       │ save result to SQLite (database.py)      │
-│                             │   POST /api/explain   │                                          │
-│                             │ ────────────────────▶ │ word importance, Kernel SHAP             │
+│ /             Check news    │ ────────────────────▶ │ WangchanBERTa verdict (predictor.py)     │
+│ /result       Report        │                       │ similar AFNC fact-checks (evidence.py)   │
+│ /history      History       │                       │ save result to SQLite (database.py)      │
+│ /history/:id  Report        │   POST /api/explain   │                                          │
+│ /about        About         │ ────────────────────▶ │ word importance, Kernel SHAP             │
 │                             │   GET /api/history    │                                          │
 │                             │ ◀──────────────────── │                                          │
 └─────────────────────────────┘        JSON           └──────────────────────────────────────────┘
@@ -49,15 +49,16 @@ Each check gives three things:
 
 1. **Verdict.** WangchanBERTa estimates the probability that the headline is fake or real. Predictions below 70% confidence are shown as "unsure".
 2. **Evidence.** The headline is compared with about 13,000 headlines the Anti-Fake News Center (AFNC) has already fact-checked, using character n-gram TF-IDF similarity. Matches with similarity 0.4 or more are listed with AFNC's verdict, the date and a link to the fact-check. If a match has similarity 0.5 or more, the app shows AFNC's verdict as the answer instead of the model's, because those matches agreed with the true label 98.4% of the time in testing. Verdict labels such as "ข่าวปลอม อย่าแชร์!" are removed from AFNC titles before comparing, so headlines match on content.
-3. **Explanation.** The headline is split into Thai words (PyThaiNLP `newmm`) and Kernel SHAP estimates how much each word pushed the model towards fake or real, by scoring about 160 versions of the headline with different words removed. Words are highlighted red (towards fake) or green (towards real) in a collapsed "why" section, shown only when the answer comes from the model. This runs as a separate request, so the verdict appears first.
+3. **Explanation.** The headline is split into Thai words (PyThaiNLP `newmm`) and Kernel SHAP estimates how much each word pushed the model towards fake or real, by scoring about 160 versions of the headline with different words removed. Words are highlighted red (towards fake) or green (towards real) on the full report page, shown only when the answer comes from the model. This runs as a separate request, so the verdict appears first.
 
-The web app has three pages:
+The web app has four pages:
 
-- **Check news** (`/`): enter a headline or pick an example, then see a plain-language verdict and what to do, matching AFNC fact-checks and, on request, the highlighted words. The page leaves out probabilities and model details, which are in this README. Press Ctrl + Enter to check.
-- **History** (`/history`): search, filter by result and download past checks as CSV.
+- **Check news** (`/`): enter a headline or pick an example. The result appears next to the input: the verdict, its confidence, where it falls on a real-to-fake probability scale, a short explanation and suggested next steps. The most recent checks are shown on the scale at the top of the page. Press Ctrl + Enter to check.
+- **Report** (`/result`, `/history/:id`): the full report for the latest check or a past one: verdict, probability scale, matching AFNC fact-checks, highlighted words and report details, with a button to copy the result. History stores only the model's result, so a past check's report offers to check the headline again to see AFNC matches and highlighted words.
+- **History** (`/history`): search by text or report ID (such as TFN-0042), filter by result, sort by date or confidence, open a report and download past checks as CSV.
 - **About** (`/about`): how the system works, accuracy and limitations.
 
-The pages work on phones and follow the system's light or dark mode. Interactive API docs are at `/docs` while the backend is running.
+The pages work on phones. Interactive API docs are at `/docs` while the backend is running.
 
 ## Getting started
 
@@ -154,8 +155,8 @@ Run every script from the project root. All splits use `random_state=42`, so the
 
 ```
 frontend/               React + TypeScript web app (Vite, Tailwind CSS, React Router)
-  src/pages/            Check news, History and About pages
-  src/components/       Verdict stamp, AFNC matches, word highlights, shared UI
+  src/pages/            Check news, Report, History and About pages
+  src/components/       Result panel, probability scale, AFNC matches, word highlights, shared UI
   src/lib/              Typed API client, types, formatting
   scripts/              Dev helpers used by npm run dev:all
 api.py                  FastAPI backend: /api/predict, /api/explain, /api/history, /api/stats, /api/info
