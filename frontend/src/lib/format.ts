@@ -2,15 +2,33 @@ import type { HistoryItem } from './types'
 
 export const number = (value: number) => value.toLocaleString('th-TH')
 
+export const pct = (value: number, digits = 1) => `${value.toFixed(digits)}%`
+
+/** รหัสรายงานจาก id ในฐานข้อมูล เช่น TFN-0042 */
+export const reportId = (id: number) => `TFN-${String(id).padStart(4, '0')}`
+
+const fullDayFormat = new Intl.DateTimeFormat('th-TH', { dateStyle: 'full' })
+
+/** เช่น "วันพฤหัสบดีที่ 3 ธันวาคม พ.ศ. 2569" */
+export const todayLine = (date = new Date()) => fullDayFormat.format(date)
+
+/** ปี พ.ศ. */
+export const buddhistYear = (date = new Date()) => date.getFullYear() + 543
+
 const dateFormat = new Intl.DateTimeFormat('th-TH', {
   dateStyle: 'medium',
   timeStyle: 'short',
 })
 
 // created_at จาก SQLite เป็นเวลาท้องถิ่นรูปแบบ "YYYY-MM-DD HH:MM:SS"
-export function formatDate(createdAt: string): string {
+export function parseCreatedAt(createdAt: string): Date | null {
   const date = new Date(createdAt.replace(' ', 'T'))
-  return Number.isNaN(date.getTime()) ? createdAt : dateFormat.format(date)
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+export function formatDate(value: string | Date): string {
+  const date = typeof value === 'string' ? parseCreatedAt(value) : value
+  return date ? dateFormat.format(date) : String(value)
 }
 
 const dayFormat = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium' })

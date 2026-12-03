@@ -1,52 +1,110 @@
-import type { CSSProperties } from 'react'
+import { Link } from 'react-router'
+import { ArrowRight } from 'lucide-react'
+import { pct } from '../lib/format'
 import type { PredictResult } from '../lib/types'
-import { TONE_STYLES, type Tone, type Verdict } from '../lib/verdict'
+import { TONE_STYLES, type Verdict } from '../lib/verdict'
+import { Notice, ProbabilityScale, VerdictMark } from './ui'
 
-const STAMP_TILT: Record<Tone, string> = { fake: '-9deg', real: '-5deg', unsure: '-7deg' }
+const clockFormat = new Intl.DateTimeFormat('th-TH', { timeStyle: 'short' })
 
-/** ตรายางผลการตัดสิน: จุดเด่นเดียวของหน้า */
-function Stamp({ tone, text }: { tone: Tone; text: string }) {
-  const style = TONE_STYLES[tone]
-  return (
-    <div
-      aria-hidden
-      className={`pointer-events-none inline-block rounded-md border-[3px] p-[3px] mix-blend-multiply motion-safe:animate-stamp dark:mix-blend-screen ${style.border} ${style.text}`}
-      style={
-        {
-          '--stamp-tilt': STAMP_TILT[tone],
-          transform: `rotate(${STAMP_TILT[tone]})`,
-          filter: 'url(#ink-rough)',
-        } as CSSProperties
-      }
-    >
-      <span
-        className={`block rounded-[3px] border-[1.5px] px-4 py-0.5 font-display text-[1.9rem] leading-tight font-bold tracking-wide whitespace-nowrap sm:text-[2.2rem] ${style.border}`}
-      >
-        {text}
-      </span>
-    </div>
-  )
+interface Props {
+  result: PredictResult
+  verdict: Verdict
+  checkedAt: Date | null
+  lowConfidence?: number
 }
 
-export function VerdictCard({ result, verdict }: { result: PredictResult; verdict: Verdict }) {
+/** ผลการวิเคราะห์ในช่องขวาของหน้าตรวจข่าว */
+export function VerdictCard({ result, verdict, checkedAt, lowConfidence }: Props) {
   const style = TONE_STYLES[verdict.tone]
+  const fake = result.fake_probability
+  const lowFromModel = !verdict.factCheck && verdict.tone === 'unsure'
 
   return (
-    <section aria-live="polite" aria-label="ผลการตรวจ" className="relative px-5 pt-6 pb-7 sm:px-8 sm:pt-8">
-      <div className="mb-4 sm:absolute sm:-top-6 sm:right-6 sm:mb-0">
-        <Stamp tone={verdict.tone} text={verdict.stamp} />
+    <div className="animate-reveal flex flex-1 flex-col gap-[22px]">
+      <div className="flex justify-between text-sm font-medium text-muted">
+        <span>ผลการวิเคราะห์</span>
+        {checkedAt && <span className="font-mono">{clockFormat.format(checkedAt)} น.</span>}
       </div>
 
-      <blockquote className="m-0 font-display text-[1.35rem] leading-snug font-semibold sm:max-w-[calc(100%-11rem)] sm:text-[1.6rem]">
-        “{result.title}”
-      </blockquote>
+      <div className="border-t-[6px] pt-[18px]" style={{ borderColor: style.hex }}>
+        <div className="flex items-center gap-3.5">
+          <VerdictMark tone={verdict.tone} />
+          <h3
+            className={`font-serif text-[clamp(2.25rem,4.2vw,3.5rem)] leading-[1.2] font-bold ${style.text}`}
+          >
+            {verdict.stamp}
+          </h3>
+        </div>
+        <p className="mt-3 text-base text-ink-2">{verdict.sourceLabel}</p>
+      </div>
 
-      <h2 className={`mt-5 text-xl font-bold sm:text-2xl ${style.text}`}>{verdict.headline}</h2>
-      <p className="text-ink-soft">{verdict.source}</p>
+      <div>
+        <ProbabilityScale
+          fake={fake}
+          lowConfidence={lowConfidence}
+          needleLabel={`ปลอม ${pct(fake)}`}
+        />
+        <div className="mt-4 grid grid-cols-2 border-y border-rule">
+          <div className="flex flex-col gap-0.5 py-3">
+            <span className="text-sm font-medium text-real">ข่าวจริง</span>
+            <span className="font-mono text-xl">{pct(result.real_probability)}</span>
+          </div>
+          <div className="flex flex-col gap-0.5 border-l border-rule py-3 pl-4">
+            <span className="text-sm font-medium text-fake">ข่าวปลอม</span>
+            <span className="font-mono text-xl">{pct(fake)}</span>
+          </div>
+        </div>
+        {verdict.factCheck && (
+          <p className="mt-2 text-[0.8125rem] text-muted">
+            สเกลแสดงความน่าจะเป็นจากโมเดล ส่วนผลด้านบนมาจากฐานข้อมูลศูนย์ต่อต้านข่าวปลอม
+          </p>
+        )}
+      </div>
 
-      <p className={`mt-5 border-l-[3px] px-4 py-3 font-medium ${style.border} ${style.wash}`}>
-        {verdict.advice}
+      {lowFromModel && (
+        <Notice>ผลอยู่ใกล้เส้นแบ่ง ควรตรวจสอบจากแหล่งข่าวอื่นเพิ่มเติมก่อนตัดสินใจ</Notice>
+      )}
+      {result.evidence_conflict && (
+        <Notice>
+          ผลจากโมเดลต่างจากข่าวที่ศูนย์ต่อต้านข่าวปลอมเคยตรวจสอบ
+          ควรอ่านรายงานของศูนย์ฯ ในรายงานฉบับเต็ม
+        </Notice>
+      )}
+
+      <div>
+        <h4 className="mb-1.5 text-base font-semibold">คำอธิบาย</h4>
+        <p className="text-base leading-[1.8] text-pretty text-ink-2">{verdict.explanation}</p>
+      </div>
+
+      <div>
+        <h4 className="mb-1.5 text-base font-semibold">ขั้นตอนที่แนะนำ</h4>
+        <ol>
+          {verdict.steps.map((step, index) => (
+            <li key={step} className="flex gap-3 py-1.5 text-base leading-[1.7] text-ink-2">
+              <span className="pt-[3px] font-mono text-[0.8125rem] text-wine">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              {step}
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <p className="text-[0.9375rem] text-muted">
+        {result.similar.length > 0
+          ? `พบข่าวที่ศูนย์ต่อต้านข่าวปลอมเคยตรวจสอบ ${result.similar.length} รายการ`
+          : 'ไม่พบข่าวที่คล้ายกันในฐานข้อมูลศูนย์ต่อต้านข่าวปลอม'}
+        {!verdict.factCheck && ' · ดูคำที่มีผลต่อการประเมินได้ในรายงาน'}
       </p>
-    </section>
+
+      <Link
+        to="/result"
+        className="mt-auto flex items-center justify-between border-t border-ink pt-4 pb-1 text-base font-semibold text-wine transition-colors hover:text-fake"
+      >
+        ดูรายงานฉบับเต็ม
+        <ArrowRight className="size-[18px]" aria-hidden />
+      </Link>
+    </div>
   )
 }

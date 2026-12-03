@@ -4,6 +4,8 @@ import type { PredictResult, WordWeight } from './types'
 export interface CheckState {
   input: string
   result: PredictResult | null
+  /** เวลาที่ได้ผล (เครื่องผู้ใช้) */
+  checkedAt: Date | null
   /** Word importance from /api/explain; arrives after the verdict. */
   explanation: WordWeight[] | null
   explainError: string | null
@@ -12,6 +14,7 @@ export interface CheckState {
 export const EMPTY_CHECK: CheckState = {
   input: '',
   result: null,
+  checkedAt: null,
   explanation: null,
   explainError: null,
 }

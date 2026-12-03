@@ -1,14 +1,44 @@
 import type { ReactNode } from 'react'
-import { CircleAlert } from 'lucide-react'
-import { TONE_STYLES, type Tone } from '../lib/verdict'
+import { AlertTriangle, Check, CircleAlert, X } from 'lucide-react'
+import { TONE_STYLES, unsureBand, type Tone } from '../lib/verdict'
 
-/** แผ่นกระดาษ: พื้นผิวหลักของเนื้อหา */
-export function Sheet({ children, className = '' }: { children: ReactNode; className?: string }) {
+/** โลโก้: แว่นขยายบนสี่เหลี่ยมสีไวน์ */
+export function LogoMark({ size = 32, tone = 'var(--wine)' }: { size?: number; tone?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="shrink-0">
+      <rect width="32" height="32" fill={tone} />
+      <circle cx="16" cy="16" r="6" fill="none" stroke="#FBFAF7" strokeWidth="2" />
+      <circle cx="22" cy="22" r="3" fill="#FBFAF7" />
+    </svg>
+  )
+}
+
+/** หัวข้อส่วน: เลขลำดับ + หัวข้อ serif + คำอธิบายชิดขวา บนเส้นหนา */
+export function SectionHeading({
+  index,
+  title,
+  aside,
+  id,
+  className = 'mb-7',
+}: {
+  index: string
+  title: string
+  aside?: ReactNode
+  id?: string
+  className?: string
+}) {
   return (
     <div
-      className={`rounded-md border border-rule bg-sheet shadow-[0_18px_30px_-26px_rgb(30_39_86/0.55)] ${className}`}
+      className={`flex flex-wrap items-baseline gap-x-4 gap-y-2 border-t-2 border-ink pt-4 ${className}`}
     >
-      {children}
+      <span className="font-mono text-sm text-muted">{index}</span>
+      <h2
+        id={id}
+        className="font-serif text-[clamp(1.75rem,3vw,2.5rem)] leading-[1.3] font-semibold"
+      >
+        {title}
+      </h2>
+      {aside && <span className="ml-auto text-[0.9375rem] text-muted">{aside}</span>}
     </div>
   )
 }
@@ -17,51 +47,142 @@ export function ErrorAlert({ message }: { message: string }) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2 border-l-[3px] border-fake bg-fake-wash px-4 py-3 text-[0.95rem]"
+      className="flex items-start gap-2.5 bg-fake-tint px-4 py-3 text-[0.9375rem] text-fake"
     >
-      <CircleAlert className="mt-1 size-4 shrink-0 text-fake" aria-hidden />
+      <CircleAlert className="mt-1 size-4 shrink-0" aria-hidden />
       <span>{message}</span>
     </div>
   )
 }
 
-export function PageHeading({ title, subtitle }: { title: string; subtitle?: string }) {
+/** แถบหมายเหตุสีอำพัน */
+export function Notice({ children, large = false }: { children: ReactNode; large?: boolean }) {
   return (
-    <header className="mb-8 max-w-[34rem]">
-      <h1 className="text-[2rem] font-bold tracking-tight sm:text-[2.5rem]">{title}</h1>
-      {subtitle && <p className="mt-2 text-ink-soft">{subtitle}</p>}
-    </header>
+    <div
+      role="note"
+      className={`flex gap-3 bg-unsure-tint text-unsure-ink ${
+        large ? 'px-[18px] py-4 text-base' : 'px-4 py-3.5 text-[0.9375rem]'
+      } leading-[1.7]`}
+    >
+      <AlertTriangle className="mt-1 size-[18px] shrink-0" aria-hidden />
+      <div>{children}</div>
+    </div>
   )
 }
 
-/** ตรายางขนาดเล็ก ใช้บอกผลการตรวจของ AFNC และผลในประวัติ */
-export function MiniStamp({ tone, children }: { tone: Tone; children: ReactNode }) {
+const TONE_ICON: Record<Tone, typeof Check> = {
+  real: Check,
+  fake: X,
+  unsure: AlertTriangle,
+}
+
+/** สี่เหลี่ยมสีผลลัพธ์พร้อมไอคอน */
+export function VerdictMark({ tone, size = 44 }: { tone: Tone; size?: number }) {
+  const Icon = TONE_ICON[tone]
+  return (
+    <span
+      className={`grid shrink-0 place-items-center text-card ${TONE_STYLES[tone].bg}`}
+      style={{ width: size, height: size }}
+      aria-hidden
+    >
+      <Icon className="size-[22px]" strokeWidth={2.4} />
+    </span>
+  )
+}
+
+/** ป้ายผลลัพธ์ขนาดเล็ก (ใช้ในตารางและรายการ) */
+export function ToneChip({ tone, children }: { tone: Tone; children: ReactNode }) {
   const style = TONE_STYLES[tone]
   return (
     <span
-      className={`inline-block -rotate-2 rounded-[3px] border-[1.5px] px-1.5 font-display text-[0.85rem] leading-5 font-semibold whitespace-nowrap ${style.border} ${style.text}`}
+      className={`inline-flex items-center gap-2 px-2.5 py-1 text-[0.9375rem] font-medium whitespace-nowrap ${style.tint} ${style.text}`}
     >
+      <span className={`size-2 shrink-0 ${style.bg}`} aria-hidden />
       {children}
     </span>
   )
 }
 
-/** ฟิลเตอร์ขอบหมึกไม่เรียบของตรายาง ใส่ครั้งเดียวที่ App */
-export function InkFilter() {
+const TICKS =
+  'repeating-linear-gradient(to right, var(--tick) 0 1px, transparent 1px 10%)'
+
+/** แถบสามช่วง: แนวโน้มข่าวจริง · ไม่ชัดเจน · แนวโน้มข่าวปลอม พร้อมขีดทุก 10% */
+export function ScaleBands({
+  lowConfidence,
+  height = 10,
+  tickHeight = 6,
+  faded = false,
+}: {
+  lowConfidence?: number
+  height?: number
+  tickHeight?: number
+  faded?: boolean
+}) {
+  const [from, to] = unsureBand(lowConfidence)
   return (
-    <svg width="0" height="0" className="absolute" aria-hidden focusable="false">
-      <filter id="ink-rough" x="-5%" y="-10%" width="110%" height="120%">
-        <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="3" result="noise" />
-        <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.4" result="rough" />
-        <feTurbulence type="fractalNoise" baseFrequency="0.3" numOctaves="3" seed="11" result="grain" />
-        <feColorMatrix
-          in="grain"
-          type="matrix"
-          values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -4.2 0 0 0 3.25"
-          result="holes"
-        />
-        <feComposite in="rough" in2="holes" operator="in" />
-      </filter>
-    </svg>
+    <div aria-hidden>
+      <div className="flex" style={{ height, opacity: faded ? 0.55 : 1 }}>
+        <span className="bg-real-band" style={{ flex: from }} />
+        <span className="bg-unsure-band" style={{ flex: to - from }} />
+        <span className="bg-fake-band" style={{ flex: 100 - to }} />
+      </div>
+      <div
+        className="border-r border-tick"
+        style={{ height: tickHeight, background: TICKS, opacity: faded ? 0.8 : 1 }}
+      />
+    </div>
+  )
+}
+
+/** สเกลความน่าจะเป็นข่าวปลอม พร้อมเข็มชี้ตำแหน่ง */
+export function ProbabilityScale({
+  fake,
+  lowConfidence,
+  size = 'sm',
+  needleLabel,
+}: {
+  /** ความน่าจะเป็นข่าวปลอม 0–100 */
+  fake: number
+  lowConfidence?: number
+  size?: 'sm' | 'lg'
+  needleLabel: string
+}) {
+  const pos = Math.max(0, Math.min(100, fake))
+  const shift = pos < 12 ? '0%' : pos > 88 ? '-100%' : '-50%'
+  const large = size === 'lg'
+
+  return (
+    <div
+      className={`relative ${large ? 'pt-10' : 'pt-8'}`}
+      role="img"
+      aria-label={`${needleLabel} บนสเกล 0 ถึง 100 เปอร์เซ็นต์`}
+    >
+      <span
+        className={`absolute top-0 bg-ink font-mono font-medium whitespace-nowrap text-card transition-[left] duration-500 ease-out ${
+          large ? 'px-2 py-[3px] text-sm' : 'px-[7px] py-0.5 text-[0.8125rem]'
+        }`}
+        style={{ left: `${pos}%`, transform: `translateX(${shift})` }}
+      >
+        {needleLabel}
+      </span>
+      <span
+        className={`absolute -ml-px w-0.5 bg-ink transition-[left] duration-500 ease-out ${
+          large ? 'top-[30px] h-[34px]' : 'top-6 h-6'
+        }`}
+        style={{ left: `${pos}%` }}
+      />
+      <ScaleBands
+        lowConfidence={lowConfidence}
+        height={large ? 18 : 10}
+        tickHeight={large ? 8 : 6}
+      />
+      {!large && (
+        <div className="mt-1.5 flex justify-between font-mono text-xs text-muted">
+          <span>0</span>
+          <span>50</span>
+          <span>100</span>
+        </div>
+      )}
+    </div>
   )
 }
