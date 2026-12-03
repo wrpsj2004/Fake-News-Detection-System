@@ -6,14 +6,15 @@ import {
   type KeyboardEvent,
   type SetStateAction,
 } from 'react'
-import { LoaderCircle, Search, Sparkles, X } from 'lucide-react'
+import { LoaderCircle, Search, X } from 'lucide-react'
 import { SimilarFactChecks } from '../components/SimilarFactChecks'
 import { VerdictCard } from '../components/VerdictCard'
 import { WordHighlights } from '../components/WordHighlights'
-import { Card, ErrorAlert, PageHeading } from '../components/ui'
+import { ErrorAlert, PageHeading, Sheet } from '../components/ui'
 import { api, errorMessage } from '../lib/api'
 import { EMPTY_CHECK, type CheckState } from '../lib/checkState'
 import type { ModelInfo, PredictResult } from '../lib/types'
+import { getVerdict } from '../lib/verdict'
 
 const MAX_INPUT_CHARS = 300
 
@@ -36,12 +37,13 @@ export function CheckPage({ state, onChange, info }: Props) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const title = state.input.trim()
+  const verdict = state.result ? getVerdict(state.result, info?.strong_similarity ?? 0.5) : null
 
   async function analyze(event?: FormEvent) {
     event?.preventDefault()
     if (loading) return
     if (!title) {
-      setError('กรุณากรอกหัวข้อข่าวก่อนวิเคราะห์')
+      setError('วางหรือพิมพ์หัวข้อข่าวก่อน แล้วกดตรวจ')
       textareaRef.current?.focus()
       return
     }
@@ -83,70 +85,51 @@ export function CheckPage({ state, onChange, info }: Props) {
     onChange((s) => (clearResult ? { ...EMPTY_CHECK, input } : { ...s, input }))
   }
 
+
   return (
     <>
       <PageHeading
-        title="ตรวจข่าวปลอม"
-        subtitle="วางหัวข้อข่าวภาษาไทย แล้วให้ AI ช่วยประเมินว่ามีแนวโน้มเป็นข่าวจริงหรือข่าวปลอม"
+        title="ได้ข่าวนี้มา จริงหรือเปล่า?"
+        subtitle="วางหัวข้อข่าวที่ได้รับต่อกันมา แล้วกดตรวจ ระบบจะบอกว่ามีแนวโน้มเป็นข่าวจริงหรือข่าวปลอม"
       />
 
-      <Card>
-        <form onSubmit={analyze} className="space-y-4">
-          <div>
-            <div className="mb-1.5 flex items-baseline justify-between">
-              <label htmlFor="news-title" className="font-medium">
-                หัวข้อข่าว
-              </label>
-              <span className="text-xs tabular-nums text-slate-500" aria-live="polite">
-                {state.input.length}/{MAX_INPUT_CHARS}
+      <form onSubmit={analyze}>
+        <Sheet>
+          <div className="flex items-baseline justify-between px-5 pt-4 sm:px-6">
+            <label htmlFor="news-title" className="font-semibold">
+              หัวข้อข่าวที่ได้รับมา
+            </label>
+            {state.input.length >= MAX_INPUT_CHARS - 50 && (
+              <span
+                className={`text-sm tabular-nums ${state.input.length >= MAX_INPUT_CHARS ? 'text-fake' : 'text-ink-soft'}`}
+              >
+                เหลืออีก {MAX_INPUT_CHARS - state.input.length} ตัวอักษร
               </span>
-            </div>
-            <textarea
-              id="news-title"
-              ref={textareaRef}
-              value={state.input}
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={onKeyDown}
-              maxLength={MAX_INPUT_CHARS}
-              rows={3}
-              placeholder="เช่น ธนาคารแจกเงินให้ประชาชนทุกคนผ่านลิงก์ออนไลน์"
-              className="w-full resize-y rounded-xl border border-slate-300 bg-white px-4 py-3 text-base placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-4 focus:ring-blue-500/15 dark:border-slate-700 dark:bg-slate-950"
-            />
+            )}
           </div>
+          <textarea
+            id="news-title"
+            ref={textareaRef}
+            value={state.input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={onKeyDown}
+            maxLength={MAX_INPUT_CHARS}
+            rows={3}
+            placeholder="เช่น ธนาคารแจกเงินให้ประชาชนทุกคนผ่านลิงก์ออนไลน์"
+            aria-describedby={error ? 'input-error' : undefined}
+            className="block w-full resize-y bg-transparent px-5 pt-1 pb-4 text-[1.2rem] leading-relaxed placeholder:text-ink-soft/60 focus:outline-none sm:px-6"
+          />
 
-          <div>
-            <p className="mb-2 flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-400">
-              <Sparkles className="size-4" aria-hidden />
-              หรือลองตัวอย่าง
-            </p>
-            <div className="flex flex-wrap gap-2">
-              {EXAMPLE_HEADLINES.map((example) => (
-                <button
-                  key={example}
-                  type="button"
-                  onClick={() => setInput(example, true)}
-                  className="rounded-full border border-slate-300 px-3 py-1.5 text-left text-sm transition hover:border-blue-400 hover:bg-blue-50 hover:text-blue-700 dark:border-slate-700 dark:hover:border-blue-500 dark:hover:bg-blue-950/50 dark:hover:text-blue-300"
-                >
-                  {example}
-                </button>
-              ))}
-            </div>
-          </div>
+          <div className="perforation" />
 
-          {error && <ErrorAlert message={error} />}
-
-          <div className="flex gap-3">
-            <button
-              type="submit"
-              disabled={loading}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-5 py-3 font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-wait disabled:opacity-70"
-            >
+          <div className="flex flex-wrap items-center gap-3 px-5 py-3.5 sm:px-6">
+            <button type="submit" disabled={loading} className="btn-ink">
               {loading ? (
-                <LoaderCircle className="size-5 animate-spin" aria-hidden />
+                <LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden />
               ) : (
                 <Search className="size-5" aria-hidden />
               )}
-              {loading ? 'กำลังวิเคราะห์...' : 'วิเคราะห์ข่าว'}
+              {loading ? 'กำลังตรวจ...' : 'ตรวจข่าวนี้'}
             </button>
             <button
               type="button"
@@ -155,35 +138,67 @@ export function CheckPage({ state, onChange, info }: Props) {
                 textareaRef.current?.focus()
               }}
               disabled={loading || (!state.input && !state.result)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 px-4 py-3 font-medium transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:hover:bg-slate-800"
+              className="btn-line"
             >
-              <X className="size-5" aria-hidden />
+              <X className="size-4" aria-hidden />
               ล้าง
             </button>
           </div>
-          <p className="hidden text-xs text-slate-500 sm:block">กด Ctrl + Enter เพื่อวิเคราะห์</p>
-        </form>
-      </Card>
+        </Sheet>
 
-      {state.result && (
-        <div className="mt-6 space-y-6">
-          <VerdictCard result={state.result} />
-          <SimilarFactChecks
-            matches={state.result.similar}
-            total={info?.fact_checks ?? null}
-            verySimilar={info?.very_similar ?? 0.6}
-          />
-          <WordHighlights
-            words={state.explanation}
-            loading={!state.explanation && !state.explainError}
-            error={state.explainError}
-            result={state.result.result}
-          />
-        </div>
+        {error && (
+          <div id="input-error" className="mt-3">
+            <ErrorAlert message={error} />
+          </div>
+        )}
+      </form>
+
+      {!state.result && (
+        <section aria-labelledby="examples-heading" className="mt-8">
+          <h2 id="examples-heading" className="font-sans text-[0.95rem] font-semibold text-ink-soft">
+            ลองกับข่าวที่ส่งต่อกันบ่อย
+          </h2>
+          <ul className="mt-2 grid gap-x-6 sm:grid-cols-2">
+            {EXAMPLE_HEADLINES.map((example) => (
+              <li key={example}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setInput(example, true)
+                    textareaRef.current?.focus()
+                  }}
+                  className="w-full border-b border-dashed border-rule py-2.5 text-left transition-colors hover:border-ink"
+                >
+                  {example}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      <p className="mt-6 text-center text-sm text-slate-500">
-        ผลลัพธ์เป็นการประเมินจากรูปแบบของหัวข้อข่าว ไม่ใช่การยืนยันข้อเท็จจริง
+      {state.result && verdict && (
+        <Sheet className="mt-10">
+          <VerdictCard result={state.result} verdict={verdict} />
+          <div className="perforation" />
+          <SimilarFactChecks matches={state.result.similar} strong={!!verdict.factCheck} />
+          {!verdict.factCheck && (
+            <>
+              <div className="perforation" />
+              <WordHighlights
+                words={state.explanation}
+                loading={!state.explanation && !state.explainError}
+                error={state.explainError}
+                result={state.result.result}
+              />
+            </>
+          )}
+        </Sheet>
+      )}
+
+      <p className="mt-8 text-[0.95rem] text-ink-soft">
+        ระบบนี้ช่วยประเมินเบื้องต้นเท่านั้น ข่าวที่เกี่ยวกับเงิน สุขภาพ หรือข้อมูลส่วนตัว
+        ควรตรวจกับหน่วยงานที่เกี่ยวข้องก่อนเชื่อหรือแชร์
       </p>
     </>
   )

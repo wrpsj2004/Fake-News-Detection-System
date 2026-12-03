@@ -1,7 +1,5 @@
 import type { HistoryItem } from './types'
 
-export const percent = (value: number, digits = 1) => `${value.toFixed(digits)}%`
-
 export const number = (value: number) => value.toLocaleString('th-TH')
 
 const dateFormat = new Intl.DateTimeFormat('th-TH', {

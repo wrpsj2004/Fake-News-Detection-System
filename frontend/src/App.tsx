@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Route, Routes } from 'react-router'
-import { BadgeCheck, History, Info, Search, ShieldCheck } from 'lucide-react'
 import { api } from './lib/api'
 import type { ModelInfo } from './lib/types'
+import { InkFilter } from './components/ui'
 import { AboutPage } from './pages/AboutPage'
 import { EMPTY_CHECK, type CheckState } from './lib/checkState'
 import { CheckPage } from './pages/CheckPage'
 import { HistoryPage } from './pages/HistoryPage'
 
 const NAV = [
-  { to: '/', label: 'ตรวจสอบข่าว', icon: Search },
-  { to: '/history', label: 'ประวัติ', icon: History },
-  { to: '/about', label: 'เกี่ยวกับ', icon: Info },
+  { to: '/', label: 'ตรวจข่าว' },
+  { to: '/history', label: 'ประวัติ' },
+  { to: '/about', label: 'เกี่ยวกับ' },
 ]
 
 export default function App() {
@@ -25,43 +25,33 @@ export default function App() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/80 backdrop-blur dark:border-slate-800 dark:bg-slate-950/80">
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
-          <Link to="/" className="flex items-center gap-2 font-bold">
-            <ShieldCheck className="size-6 text-blue-600" aria-hidden />
-            <span className="hidden sm:inline">Thai Fake News Detection</span>
-          </Link>
+      <InkFilter />
 
-          <nav className="ml-auto flex gap-1" aria-label="เมนูหลัก">
-            {NAV.map(({ to, label, icon: Icon }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end
-                className={({ isActive }) =>
-                  `flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm sm:px-3 font-medium transition ${
-                    isActive
-                      ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
-                  }`
-                }
-              >
-                <Icon className="size-4" aria-hidden />
-                {label}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
+      <header className="mx-auto flex w-full max-w-[46rem] items-center gap-4 px-4 pt-5 pb-2 sm:px-6">
+        <Link to="/" className="flex items-center gap-2.5 font-display text-lg font-bold">
+          <img src="/favicon.svg" alt="" className="size-7" />
+          <span className="sr-only whitespace-nowrap sm:not-sr-only">ตรวจข่าวปลอม</span>
+        </Link>
+
+        <nav className="ml-auto flex gap-4 sm:gap-6" aria-label="เมนูหลัก">
+          {NAV.map(({ to, label }) => (
+            <NavLink
+              key={to}
+              to={to}
+              end
+              className={({ isActive }) =>
+                `border-b-2 py-1 font-medium whitespace-nowrap transition-colors ${
+                  isActive ? 'border-ink text-ink' : 'border-transparent text-ink-soft hover:text-ink'
+                }`
+              }
+            >
+              {label}
+            </NavLink>
+          ))}
+        </nav>
       </header>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
-        {info && (
-          <p className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
-            <BadgeCheck className="size-4" aria-hidden />
-            {info.model} · ความแม่นยำ {info.accuracy.toFixed(2)}%
-          </p>
-        )}
-
+      <main className="mx-auto w-full max-w-[46rem] flex-1 px-4 pt-10 pb-16 sm:px-6 sm:pt-14">
         <Routes>
           <Route path="/" element={<CheckPage state={check} onChange={setCheck} info={info} />} />
           <Route path="/history" element={<HistoryPage />} />
@@ -69,10 +59,10 @@ export default function App() {
           <Route
             path="*"
             element={
-              <div className="py-16 text-center">
-                <p className="text-lg font-semibold">ไม่พบหน้านี้</p>
-                <Link to="/" className="mt-2 inline-block text-blue-600 hover:underline dark:text-blue-400">
-                  กลับไปหน้าตรวจสอบข่าว
+              <div className="py-16">
+                <h1 className="text-2xl font-bold">ไม่พบหน้านี้</h1>
+                <Link to="/" className="link-ink mt-2 inline-block">
+                  กลับไปตรวจข่าว
                 </Link>
               </div>
             }
@@ -80,8 +70,10 @@ export default function App() {
         </Routes>
       </main>
 
-      <footer className="border-t border-slate-200 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-800">
-        Thai Fake News Detection · WangchanBERTa v2 · React + FastAPI
+      <footer className="border-t border-rule">
+        <p className="mx-auto max-w-[46rem] px-4 py-6 text-sm text-ink-soft sm:px-6">
+          ช่วยตรวจข่าวเบื้องต้น อ้างอิงข่าวที่ศูนย์ต่อต้านข่าวปลอมตรวจสอบแล้ว
+        </p>
       </footer>
     </div>
   )

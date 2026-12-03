@@ -10,17 +10,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers: { 'Content-Type': 'application/json', ...init?.headers },
     })
   } catch {
-    throw new ApiError('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบว่ารัน uvicorn api:app แล้ว')
+    throw new ApiError('เชื่อมต่อระบบไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง')
   }
 
   if (response.status === 422) {
-    throw new ApiError('ข้อมูลไม่ถูกต้อง หัวข้อข่าวต้องยาว 1–300 ตัวอักษร')
+    throw new ApiError('หัวข้อข่าวต้องยาวไม่เกิน 300 ตัวอักษร')
   }
   if (!response.ok) {
     throw new ApiError(
       response.status >= 500
-        ? 'เซิร์ฟเวอร์ไม่ตอบสนอง ตรวจสอบว่ารัน uvicorn api:app แล้ว'
-        : `เกิดข้อผิดพลาด (${response.status})`,
+        ? 'ระบบไม่พร้อมใช้งานชั่วคราว ลองอีกครั้งในอีกสักครู่'
+        : `ตรวจไม่สำเร็จ (รหัส ${response.status}) ลองอีกครั้ง`,
     )
   }
   return response.json() as Promise<T>

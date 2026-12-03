@@ -1,61 +1,86 @@
-import { CircleCheck, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react'
-import type { ConfidenceLevel, PredictResult } from './types'
+import type { ConfidenceLevel, FactCheck, FactCheckVerdict, PredictResult } from './types'
 
 export type Tone = 'fake' | 'real' | 'unsure'
 
 export interface Verdict {
   tone: Tone
-  icon: LucideIcon
+  /** คำบนตรายาง */
+  stamp: string
   headline: string
+  /** บอกว่าผลมาจากไหน เป็นภาษาที่คนทั่วไปเข้าใจ */
+  source: string
   advice: string
+  /** ข่าวที่ AFNC เคยตรวจและคล้ายมากพอจะใช้ตัดสินแทนโมเดล */
+  factCheck?: FactCheck
 }
 
-export const CONFIDENCE_TEXT: Record<ConfidenceLevel, string> = {
-  high: 'ความมั่นใจสูง',
-  medium: 'ความมั่นใจปานกลาง',
-  low: 'ความมั่นใจต่ำ',
+const CONFIDENCE_TEXT: Record<ConfidenceLevel, string> = {
+  high: 'ระบบค่อนข้างมั่นใจ',
+  medium: 'ระบบมั่นใจปานกลาง',
+  low: 'ระบบยังไม่มั่นใจ',
 }
 
-export const TONE_STYLES: Record<Tone, { card: string; text: string; soft: string }> = {
-  fake: {
-    card: 'border-red-200 bg-red-50 dark:border-red-900/60 dark:bg-red-950/40',
-    text: 'text-red-600 dark:text-red-400',
-    soft: 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-200',
-  },
-  real: {
-    card: 'border-green-200 bg-green-50 dark:border-green-900/60 dark:bg-green-950/40',
-    text: 'text-green-600 dark:text-green-400',
-    soft: 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-200',
-  },
-  unsure: {
-    card: 'border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/40',
-    text: 'text-amber-600 dark:text-amber-400',
-    soft: 'bg-amber-100 text-amber-900 dark:bg-amber-900/50 dark:text-amber-200',
-  },
+export const TONE_STYLES: Record<Tone, { text: string; border: string; wash: string; bar: string }> = {
+  fake: { text: 'text-fake', border: 'border-fake', wash: 'bg-fake-wash', bar: 'bg-fake' },
+  real: { text: 'text-real', border: 'border-real', wash: 'bg-real-wash', bar: 'bg-real' },
+  unsure: { text: 'text-unsure', border: 'border-unsure', wash: 'bg-unsure-wash', bar: 'bg-unsure' },
 }
 
-export function getVerdict(result: PredictResult): Verdict {
+export const FACT_CHECK_TONE: Record<FactCheckVerdict, Tone> = {
+  ข่าวปลอม: 'fake',
+  ข่าวบิดเบือน: 'unsure',
+  ข่าวจริง: 'real',
+}
+
+const DONT_SHARE = 'อย่าเพิ่งแชร์ และอย่ากดลิงก์หรือให้ข้อมูลส่วนตัว'
+
+/**
+ * ผลที่แสดงให้ผู้ใช้เห็นเป็นคำตอบเดียว
+ * ถ้า AFNC เคยตรวจข่าวที่คล้ายกันมาก (>= strongSimilarity) ใช้ผลของ AFNC
+ * เพราะในการทดสอบ ผลของ AFNC ตรงกับความจริง 98.4% มากกว่าโมเดลที่ได้ประมาณ 90%
+ */
+export function getVerdict(result: PredictResult, strongSimilarity: number): Verdict {
+  const match = result.similar[0]
+  if (match && match.similarity >= strongSimilarity) {
+    const tone = FACT_CHECK_TONE[match.verdict]
+    return {
+      tone,
+      stamp: match.verdict,
+      headline: `ศูนย์ต่อต้านข่าวปลอมเคยตรวจแล้วว่าเป็น${match.verdict}`,
+      source: 'พบข่าวที่คล้ายกันมากซึ่งศูนย์ต่อต้านข่าวปลอมตรวจสอบไว้แล้ว',
+      advice:
+        tone === 'real'
+          ? 'อ่านผลตรวจด้านล่างเพื่อดูว่าเป็นเรื่องเดียวกันหรือไม่ ก่อนแชร์ต่อ'
+          : `${DONT_SHARE} อ่านผลตรวจด้านล่างเพื่อดูข้อเท็จจริง`,
+      factCheck: match,
+    }
+  }
+
+  const source = `${CONFIDENCE_TEXT[result.confidence_level]} ประเมินจากลักษณะของหัวข้อข่าว`
+
   if (result.confidence_level === 'low') {
     return {
       tone: 'unsure',
-      icon: TriangleAlert,
-      headline: `ไม่แน่ใจ (โน้มไปทาง${result.result})`,
-      advice: 'โมเดลยังตัดสินไม่ได้ชัดเจน ควรตรวจสอบกับแหล่งข่าวทางการก่อนเชื่อหรือแชร์',
+      stamp: 'ยังไม่แน่ชัด',
+      headline: 'ยังบอกไม่ได้ว่าจริงหรือปลอม',
+      source,
+      advice: 'ตรวจสอบกับแหล่งข่าวทางการหรือหน่วยงานที่ถูกอ้างถึงก่อนเชื่อหรือแชร์',
     }
   }
   if (result.result === 'ข่าวปลอม') {
     return {
       tone: 'fake',
-      icon: OctagonAlert,
+      stamp: 'ข่าวปลอม',
       headline: 'มีแนวโน้มเป็นข่าวปลอม',
-      advice:
-        'อย่าเพิ่งแชร์ และอย่ากดลิงก์หรือให้ข้อมูลส่วนตัว ตรวจสอบกับหน่วยงานที่ถูกอ้างถึงโดยตรง',
+      source,
+      advice: `${DONT_SHARE} ตรวจสอบกับหน่วยงานที่ถูกอ้างถึงโดยตรง`,
     }
   }
   return {
     tone: 'real',
-    icon: CircleCheck,
+    stamp: 'ข่าวจริง',
     headline: 'มีแนวโน้มเป็นข่าวจริง',
-    advice: 'หัวข้อมีลักษณะคล้ายข่าวจริง แต่ควรตรวจสอบจากแหล่งข่าวทางการอีกครั้งก่อนแชร์',
+    source,
+    advice: 'ถ้าจะแชร์ต่อ ดูให้แน่ใจว่าข่าวมาจากสำนักข่าวหรือหน่วยงานทางการ',
   }
 }

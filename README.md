@@ -48,12 +48,12 @@ React + TypeScript (frontend/)                FastAPI (api.py)
 Each check gives three things:
 
 1. **Verdict.** WangchanBERTa estimates the probability that the headline is fake or real. Predictions below 70% confidence are shown as "unsure".
-2. **Evidence.** The headline is compared with about 13,000 headlines the Anti-Fake News Center (AFNC) has already fact-checked, using character n-gram TF-IDF similarity. Matches with similarity 0.4 or more are listed with AFNC's verdict, the date and a link to the fact-check. If a match of 0.5 or more disagrees with the model, the app warns the user and points to AFNC's verdict instead. Verdict labels such as "ข่าวปลอม อย่าแชร์!" are removed from AFNC titles before comparing, so headlines match on content.
-3. **Explanation.** The headline is split into Thai words (PyThaiNLP `newmm`) and Kernel SHAP estimates how much each word pushed the model towards fake or real, by scoring about 160 versions of the headline with different words removed. Words are highlighted red (towards fake) or green (towards real). This runs as a separate request, so the verdict appears first.
+2. **Evidence.** The headline is compared with about 13,000 headlines the Anti-Fake News Center (AFNC) has already fact-checked, using character n-gram TF-IDF similarity. Matches with similarity 0.4 or more are listed with AFNC's verdict, the date and a link to the fact-check. If a match has similarity 0.5 or more, the app shows AFNC's verdict as the answer instead of the model's, because those matches agreed with the true label 98.4% of the time in testing. Verdict labels such as "ข่าวปลอม อย่าแชร์!" are removed from AFNC titles before comparing, so headlines match on content.
+3. **Explanation.** The headline is split into Thai words (PyThaiNLP `newmm`) and Kernel SHAP estimates how much each word pushed the model towards fake or real, by scoring about 160 versions of the headline with different words removed. Words are highlighted red (towards fake) or green (towards real) in a collapsed "why" section, shown only when the answer comes from the model. This runs as a separate request, so the verdict appears first.
 
 The web app has three pages:
 
-- **Check news** (`/`): enter a headline or pick an example, then see the verdict with its probability split and advice, matching AFNC fact-checks and the highlighted words. Press Ctrl + Enter to analyse.
+- **Check news** (`/`): enter a headline or pick an example, then see a plain-language verdict and what to do, matching AFNC fact-checks and, on request, the highlighted words. The page leaves out probabilities and model details, which are in this README. Press Ctrl + Enter to check.
 - **History** (`/history`): search, filter by result and download past checks as CSV.
 - **About** (`/about`): how the system works, accuracy and limitations.
 

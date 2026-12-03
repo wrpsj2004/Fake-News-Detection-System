@@ -1,77 +1,61 @@
-import { ExternalLink, FileSearch } from 'lucide-react'
-import { formatDay, number } from '../lib/format'
-import type { FactCheck, FactCheckVerdict } from '../lib/types'
-import { Card } from './ui'
+import { ExternalLink } from 'lucide-react'
+import { formatDay } from '../lib/format'
+import type { FactCheck } from '../lib/types'
+import { FACT_CHECK_TONE } from '../lib/verdict'
+import { MiniStamp } from './ui'
 
-const VERDICT_STYLES: Record<FactCheckVerdict, string> = {
-  ข่าวปลอม: 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-200',
-  ข่าวบิดเบือน: 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200',
-  ข่าวจริง: 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-200',
-}
+const AFNC_URL = 'https://www.antifakenewscenter.com/'
 
 interface Props {
   matches: FactCheck[]
-  /** Size of the fact-check index, from /api/info. */
-  total: number | null
-  /** Similarity at which a match counts as "very similar" (evidence.py). */
-  verySimilar: number
+  /** true เมื่อข่าวแรกคล้ายมากพอที่ใช้เป็นคำตอบ (ดู getVerdict) */
+  strong: boolean
 }
 
-export function SimilarFactChecks({ matches, total, verySimilar }: Props) {
+export function SimilarFactChecks({ matches, strong }: Props) {
   return (
-    <Card>
-      <div className="flex items-start gap-3">
-        <FileSearch className="mt-0.5 size-5 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden />
-        <div>
-          <h2 className="font-semibold">ข่าวที่ศูนย์ต่อต้านข่าวปลอมเคยตรวจสอบ</h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
-            ค้นจากข่าวที่ AFNC ตรวจสอบข้อเท็จจริงแล้ว
-            {total ? ` ${number(total)} หัวข้อ` : ''}
-          </p>
-        </div>
-      </div>
+    <section aria-labelledby="evidence-heading" className="px-5 py-6 sm:px-8">
+      <h3 id="evidence-heading" className="text-lg font-semibold">
+        {matches.length === 0
+          ? 'ศูนย์ต่อต้านข่าวปลอมยังไม่เคยตรวจข่าวนี้'
+          : strong
+            ? 'ข่าวคล้ายกันที่ศูนย์ต่อต้านข่าวปลอมเคยตรวจ'
+            : 'ข่าวเรื่องใกล้เคียงที่ศูนย์ต่อต้านข่าวปลอมเคยตรวจ'}
+      </h3>
+      {matches.length > 0 && !strong && (
+        <p className="text-[0.95rem] text-ink-soft">อาจไม่ใช่เรื่องเดียวกัน ใช้เป็นข้อมูลประกอบ</p>
+      )}
 
       {matches.length === 0 ? (
-        <p className="mt-4 rounded-xl bg-slate-100 px-4 py-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-          ไม่พบข่าวที่คล้ายกันในฐานข้อมูล ผลด้านบนมาจากโมเดลเพียงอย่างเดียว
-          ควรตรวจสอบกับแหล่งข่าวทางการเพิ่มเติม
+        <p className="mt-2">
+          ถ้าข่าวนี้สำคัญ ค้นหาเพิ่มเติมได้ที่{' '}
+          <a href={AFNC_URL} target="_blank" rel="noreferrer" className="link-ink inline-flex items-center gap-1">
+            เว็บไซต์ศูนย์ต่อต้านข่าวปลอม
+            <ExternalLink className="size-3.5" aria-hidden />
+          </a>
         </p>
       ) : (
-        <ul className="mt-4 space-y-3">
+        <ol className="mt-2">
           {matches.map((match) => (
-            <li
-              key={match.link}
-              className="rounded-xl border border-slate-200 p-4 dark:border-slate-800"
-            >
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className={`rounded-full px-2.5 py-0.5 font-semibold ${VERDICT_STYLES[match.verdict]}`}>
-                  AFNC: {match.verdict}
-                </span>
-                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 font-medium text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300">
-                  {match.similarity >= verySimilar ? 'คล้ายมาก' : 'คล้าย'}{' '}
-                  {Math.round(match.similarity * 100)}%
-                </span>
-                {match.date && <span className="text-slate-500">{formatDay(match.date)}</span>}
+            <li key={match.link} className="border-t border-dashed border-rule py-4 first:border-t-0 first:pt-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft">
+                <MiniStamp tone={FACT_CHECK_TONE[match.verdict]}>{match.verdict}</MiniStamp>
+                {match.date && <time dateTime={match.date}>ตรวจเมื่อ {formatDay(match.date)}</time>}
               </div>
               <p className="mt-2 break-words">{match.title}</p>
               <a
                 href={match.link}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-1.5 inline-flex items-center gap-1 text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
+                className="link-ink mt-1 inline-flex items-center gap-1 text-[0.95rem]"
               >
-                อ่านผลการตรวจสอบ
+                อ่านข้อเท็จจริง
                 <ExternalLink className="size-3.5" aria-hidden />
               </a>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
-
-      <p className="mt-4 text-xs text-slate-500">
-        ความคล้ายวัดจากตัวอักษรที่ตรงกัน ในการทดสอบ ข่าวที่คล้ายตั้งแต่ 50% ขึ้นไป
-        มีผลการตรวจสอบของ AFNC ตรงกับความจริง 98.4%
-      </p>
-    </Card>
+    </section>
   )
 }

@@ -1,32 +1,123 @@
 @import "tailwindcss";
 
+/*
+ * แนวคิด: แฟ้มตรวจสอบข่าว — กระดาษสำเนา หมึกปากกาลูกลื่น และตรายาง
+ * สีทั้งหมดเป็นตัวแปร เพื่อสลับโหมดมืดได้ในที่เดียว
+ */
+:root {
+  --paper: #e8e9f1;
+  --sheet: #fbfbfe;
+  --ink: #1e2756;
+  --ink-soft: #4e567f;
+  --rule: #c5c8da;
+  --fake: #c21f32;
+  --real: #11765a;
+  --unsure: #9a6200;
+  --fake-wash: #c21f3214;
+  --real-wash: #11765a14;
+  --unsure-wash: #9a620017;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #12162b;
+    --sheet: #1a1f3a;
+    --ink: #e3e5f3;
+    --ink-soft: #a3a9cb;
+    --rule: #363d66;
+    --fake: #ff7482;
+    --real: #4fd1a5;
+    --unsure: #f2b84b;
+    --fake-wash: #ff748221;
+    --real-wash: #4fd1a51c;
+    --unsure-wash: #f2b84b1c;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --font-sans: "Sarabun", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Pridi", "Sarabun", ui-serif, serif;
+
+  --color-paper: var(--paper);
+  --color-sheet: var(--sheet);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-rule: var(--rule);
+  --color-fake: var(--fake);
+  --color-real: var(--real);
+  --color-unsure: var(--unsure);
+  --color-fake-wash: var(--fake-wash);
+  --color-real-wash: var(--real-wash);
+  --color-unsure-wash: var(--unsure-wash);
+}
+
 @theme {
-  --font-sans: "Noto Sans Thai", ui-sans-serif, system-ui, sans-serif;
+  --animate-stamp: stamp 420ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 180ms both;
 
-  --animate-fade-in: fade-in 300ms ease-out;
-
-  @keyframes fade-in {
-    from {
+  @keyframes stamp {
+    0% {
       opacity: 0;
-      transform: translateY(6px);
+      transform: rotate(var(--stamp-tilt)) scale(1.7);
     }
-    to {
+    60% {
       opacity: 1;
-      transform: none;
+      transform: rotate(var(--stamp-tilt)) scale(0.96);
+    }
+    100% {
+      opacity: 1;
+      transform: rotate(var(--stamp-tilt)) scale(1);
     }
   }
 }
 
 @layer base {
-  html {
-    color-scheme: light dark;
+  body {
+    @apply bg-paper text-ink antialiased;
+    font-size: 1.0625rem;
+    line-height: 1.7;
   }
 
-  body {
-    @apply bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+    line-height: 1.35;
   }
 
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-blue-600;
+    @apply outline-2 outline-offset-2 outline-ink;
+  }
+
+  ::selection {
+    background: var(--ink);
+    color: var(--sheet);
+  }
+}
+
+@layer components {
+  /* เส้นปรุแบบกระดาษฉีก ใช้แบ่งส่วนแทนการ์ด */
+  .perforation {
+    height: 1px;
+    background-image: linear-gradient(to right, var(--rule) 55%, transparent 0);
+    background-size: 9px 1px;
+  }
+
+  /* ปุ่มหลักสีหมึก */
+  .btn-ink {
+    @apply inline-flex items-center justify-center gap-2 rounded-md bg-ink px-5 py-2.5 font-semibold text-sheet transition-[opacity,transform] hover:opacity-90 active:translate-y-px disabled:cursor-wait disabled:opacity-60;
+  }
+
+  .btn-line {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-rule px-4 py-2.5 font-medium text-ink transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:border-rule;
+  }
+
+  .link-ink {
+    @apply font-medium underline decoration-rule decoration-1 underline-offset-4 transition-colors hover:decoration-ink;
+  }
+
+  .field {
+    @apply w-full rounded-md border border-rule bg-sheet px-4 py-3 text-ink placeholder:text-ink-soft/70 focus:border-ink focus:outline-none;
   }
 }
