@@ -155,7 +155,7 @@ Run every script from the project root. All splits use `random_state=42`, so the
 ```
 frontend/               React + TypeScript web app (Vite, Tailwind CSS, React Router)
   src/pages/            Check news, History and About pages
-  src/components/       Verdict card, probability bar, shared UI
+  src/components/       Verdict stamp, AFNC matches, word highlights, shared UI
   src/lib/              Typed API client, types, formatting
   scripts/              Dev helpers used by npm run dev:all
 api.py                  FastAPI backend: /api/predict, /api/explain, /api/history, /api/stats, /api/info
