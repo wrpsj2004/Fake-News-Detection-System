@@ -1,1 +1,18 @@
 /.venv
+
+# Python cache
+__pycache__/
+
+# WangchanBERTa weights (402 MB, over GitHub's 100 MB limit)
+# Recreate with: python src/train_wangchanberta.py
+models/wangchanberta/model.safetensors
+# Recreate with: python src/train_wangchanberta_combined.py
+models/wangchanberta_v2/model.safetensors
+
+# Downloaded external data (not redistributed; recreate AFNC data with
+# python src/fetch_afnc.py). The deduplicated subset used for training is
+# committed as data/processed/afnc_new.csv
+data/external/
+
+# App prediction history (created on first run)
+database/fake_news.db
