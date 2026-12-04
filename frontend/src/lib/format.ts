@@ -46,11 +46,16 @@ function csvCell(value: string | number): string {
   return `"${text.replaceAll('"', '""')}"`
 }
 
-export function downloadHistoryCsv(items: HistoryItem[]): void {
+/** shownLabel: ผลที่หน้าเว็บแสดง (อาจเป็น "ยังไม่แน่ชัด" หรือผลของ AFNC) */
+export function downloadHistoryCsv(
+  items: HistoryItem[],
+  shownLabel: (item: HistoryItem) => string = (item) => item.result,
+): void {
   const header = [
     'ID',
     'หัวข้อข่าว',
-    'ผลการจำแนก',
+    'ผลที่แสดง',
+    'ผลจากโมเดล',
     'ความมั่นใจ (%)',
     'ข่าวปลอม (%)',
     'ข่าวจริง (%)',
@@ -59,6 +64,7 @@ export function downloadHistoryCsv(items: HistoryItem[]): void {
   const rows = items.map((item) => [
     item.id,
     item.title,
+    shownLabel(item),
     item.result,
     item.confidence.toFixed(2),
     item.fake_probability.toFixed(2),

@@ -5,13 +5,20 @@ Docs: http://127.0.0.1:8000/docs
 
 If frontend/dist exists (after `npm run build` in frontend/), this server
 also serves the built web app at http://127.0.0.1:8000/.
+
+Every check is saved to SQLite, but /api/history and /api/stats are private:
+they answer requests from this machine, or requests with the header
+`Authorization: Bearer <ADMIN_TOKEN>` when the ADMIN_TOKEN environment
+variable is set. Visitors keep their own history in the browser.
 """
 
+import os
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, StringConstraints
 
@@ -55,6 +62,24 @@ app = FastAPI(
     version="2.0.0",
     lifespan=lifespan
 )
+
+
+# ==========================================
+# ACCESS TO SAVED HISTORY
+# ==========================================
+
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+def require_admin(request: Request):
+    """ประวัติรวมของทุกคนดูได้เฉพาะเจ้าของระบบ ไม่เปิดให้ผู้ใช้ทั่วไป"""
+    if request.client and request.client.host in LOOPBACK:
+        return
+    token = os.environ.get("ADMIN_TOKEN")
+    header = request.headers.get("authorization", "")
+    if token and secrets.compare_digest(header.encode(), f"Bearer {token}".encode()):
+        return
+    raise HTTPException(status_code=403, detail="Forbidden")
 
 
 # ==========================================
@@ -183,7 +208,7 @@ def explain(request: PredictRequest):
     return ExplainResponse(words=explain_news(request.title))
 
 
-@app.get("/api/history", response_model=list[HistoryItem])
+@app.get("/api/history", response_model=list[HistoryItem], dependencies=[Depends(require_admin)])
 def history(limit: Annotated[int, Query(ge=1, le=1000)] = 100):
     return [
         HistoryItem(
@@ -199,7 +224,7 @@ def history(limit: Annotated[int, Query(ge=1, le=1000)] = 100):
     ]
 
 
-@app.get("/api/stats", response_model=Stats)
+@app.get("/api/stats", response_model=Stats, dependencies=[Depends(require_admin)])
 def stats():
     total, real, fake = get_statistics()
     return Stats(total=total, real=real, fake=fake)

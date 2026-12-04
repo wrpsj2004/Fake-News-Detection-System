@@ -18,6 +18,7 @@ import { api, errorMessage } from '../lib/api'
 import { EMPTY_CHECK, type CheckState } from '../lib/checkState'
 import { todayLine } from '../lib/format'
 import type { HistoryItem, ModelInfo, PredictResult } from '../lib/types'
+import { addCheck, loadHistory } from '../lib/history'
 import { getVerdict, unsureBand } from '../lib/verdict'
 
 const DEFAULT_MAX_INPUT_CHARS = 300
@@ -71,8 +72,7 @@ export function CheckPage({ state, onChange, info }: Props) {
   const [loading, setLoading] = useState(false)
   const [inputError, setInputError] = useState<string | null>(null)
   const [serverError, setServerError] = useState<string | null>(null)
-  const [recent, setRecent] = useState<HistoryItem[]>([])
-  const [recentKey, setRecentKey] = useState(0)
+  const [recent, setRecent] = useState<HistoryItem[]>(loadHistory)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const workspaceRef = useRef<HTMLElement>(null)
   const location = useLocation()
@@ -81,17 +81,6 @@ export function CheckPage({ state, onChange, info }: Props) {
   const maxChars = info?.max_input_chars ?? DEFAULT_MAX_INPUT_CHARS
   const title = state.input.trim()
   const verdict = state.result ? getVerdict(state.result, info?.strong_similarity ?? 0.5) : null
-
-  useEffect(() => {
-    let cancelled = false
-    api
-      .history(20)
-      .then((items) => !cancelled && setRecent(items))
-      .catch(() => !cancelled && setRecent([]))
-    return () => {
-      cancelled = true
-    }
-  }, [recentKey])
 
   function focusWorkspace() {
     workspaceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -129,8 +118,17 @@ export function CheckPage({ state, onChange, info }: Props) {
     }
 
     // แสดงผลตัดสินทันที แล้วค่อยโหลดคำอธิบายซึ่งใช้เวลานานกว่า
-    onChange((s) => ({ ...s, result, checkedAt: new Date(), explanation: null, explainError: null }))
-    setRecentKey((key) => key + 1)
+    const checkedAt = new Date()
+    const entry = addCheck(result, checkedAt)
+    setRecent(loadHistory())
+    onChange((s) => ({
+      ...s,
+      result,
+      checkedAt,
+      historyId: entry.id,
+      explanation: null,
+      explainError: null,
+    }))
 
     // ถ้าผู้ใช้วิเคราะห์หัวข้ออื่นไปแล้ว ไม่ต้องเอาคำอธิบายเก่ามาแสดง
     const stillCurrent = (s: CheckState) => s.result === result
@@ -311,7 +309,8 @@ export function CheckPage({ state, onChange, info }: Props) {
           </div>
         </div>
         <p className="mt-3.5 text-sm text-muted">
-          ผลลัพธ์เป็นการคาดการณ์จากโมเดล Machine Learning ไม่ใช่การยืนยันข้อเท็จจริง
+          ผลลัพธ์เป็นการคาดการณ์จากโมเดล Machine Learning ไม่ใช่การยืนยันข้อเท็จจริง ·
+          ระบบเก็บข้อความที่ตรวจไว้ ไม่ควรใส่ข้อมูลส่วนตัว
         </p>
       </section>
 
@@ -542,7 +541,7 @@ function LoadingPane() {
         ))}
       </ol>
       <p className="mt-auto text-[0.9375rem] leading-[1.7] text-muted">
-        ข้อความที่ตรวจจะถูกบันทึกไว้ในประวัติการตรวจสอบ
+        ระบบเก็บข้อความที่ตรวจไว้ ไม่ควรใส่ข้อมูลส่วนตัว
       </p>
     </div>
   )

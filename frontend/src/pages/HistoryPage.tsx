@@ -1,65 +1,71 @@
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { ChevronRight, Download, Search } from 'lucide-react'
-import { ErrorAlert, ToneChip } from '../components/ui'
-import { api, errorMessage } from '../lib/api'
+import { ChevronRight, Download, Search, Trash2 } from 'lucide-react'
+import { ToneChip } from '../components/ui'
 import { downloadHistoryCsv, formatDate, number, pct, reportId } from '../lib/format'
-import type { HistoryItem, Label, Stats } from '../lib/types'
+import { clearHistory, loadHistory, storedVerdict, type StoredCheck } from '../lib/history'
+import type { ModelInfo } from '../lib/types'
+import { TONE_STYLES, type Tone, type Verdict } from '../lib/verdict'
 
-type Filter = 'all' | Label
+type Filter = 'all' | Tone
 const FILTERS: [Filter, string][] = [
   ['all', 'ทั้งหมด'],
-  ['ข่าวจริง', 'ข่าวจริง'],
-  ['ข่าวปลอม', 'ข่าวปลอม'],
+  ['real', 'ข่าวจริง'],
+  ['fake', 'ข่าวปลอม'],
+  ['unsure', 'ยังไม่แน่ชัด'],
 ]
 
-type Sort = 'recent' | 'confidence'
+/** แถวในตาราง: ผลที่แสดงใช้กฎเดียวกับหน้ารายงาน */
+interface Row {
+  item: StoredCheck
+  verdict: Verdict
+  /** ความมั่นใจของโมเดล หรือความคล้ายกับข่าวที่ AFNC ตรวจแล้ว เมื่อผลมาจาก AFNC */
+  score: number
+}
 
-const LIMIT = 100
+type Sort = 'recent' | 'confidence'
 
 const GRID =
   'grid grid-cols-[120px_minmax(280px,1fr)_140px_170px_190px_28px] items-center gap-5 px-3'
 
-export function HistoryPage() {
-  const [items, setItems] = useState<HistoryItem[]>([])
-  const [stats, setStats] = useState<Stats | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+export function HistoryPage({ info }: { info: ModelInfo | null }) {
+  const [items, setItems] = useState<StoredCheck[]>(loadHistory)
+  const entries = useMemo<Row[]>(
+    () =>
+      items.map((item) => {
+        const verdict = storedVerdict(item, info)
+        const score = verdict.factCheck ? verdict.factCheck.similarity * 100 : item.confidence
+        return { item, verdict, score }
+      }),
+    [items, info],
+  )
+  const count = (tone: Tone) => entries.filter((entry) => entry.verdict.tone === tone).length
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [sort, setSort] = useState<Sort>('recent')
   const navigate = useNavigate()
 
-  useEffect(() => {
-    let cancelled = false
-    Promise.all([api.history(LIMIT), api.stats()])
-      .then(([history, statistics]) => {
-        if (cancelled) return
-        setItems(history)
-        setStats(statistics)
-      })
-      .catch((err: unknown) => !cancelled && setError(errorMessage(err)))
-      .finally(() => !cancelled && setLoading(false))
-    return () => {
-      cancelled = true
-    }
-  }, [])
+  function onClear() {
+    if (!window.confirm('ลบประวัติการตรวจสอบทั้งหมดในเบราว์เซอร์นี้?')) return
+    clearHistory()
+    setItems([])
+  }
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
-    const filtered = items.filter(
-      (item) =>
-        (filter === 'all' || item.result === filter) &&
+    const filtered = entries.filter(
+      ({ item, verdict }) =>
+        (filter === 'all' || verdict.tone === filter) &&
         (!q || item.title.toLowerCase().includes(q) || reportId(item.id).toLowerCase().includes(q)),
     )
-    // API ส่งรายการล่าสุดมาก่อนอยู่แล้ว
-    return sort === 'confidence'
-      ? [...filtered].sort((a, b) => b.confidence - a.confidence)
-      : filtered
-  }, [items, query, filter, sort])
+    // ประวัติเก็บรายการล่าสุดไว้ก่อนอยู่แล้ว
+    return sort === 'confidence' ? [...filtered].sort((a, b) => b.score - a.score) : filtered
+  }, [entries, query, filter, sort])
 
-  const open = (item: HistoryItem) => navigate(`/history/${item.id}`)
-  const onRowKey = (event: KeyboardEvent, item: HistoryItem) => {
+  const shownLabel = new Map(entries.map(({ item, verdict }) => [item.id, verdict.stamp]))
+
+  const open = (item: StoredCheck) => navigate(`/history/${item.id}`)
+  const onRowKey = (event: KeyboardEvent, item: StoredCheck) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
       open(item)
@@ -74,22 +80,28 @@ export function HistoryPage() {
             ประวัติการตรวจสอบ
           </h1>
           <p className="mt-2.5 text-[1.0625rem] text-ink-2">
-            ข่าวที่ผ่านการวิเคราะห์ เลือกรายการเพื่อดูรายงานฉบับเต็ม
+            ข่าวที่คุณตรวจ เก็บไว้ในเบราว์เซอร์นี้เท่านั้น เลือกรายการเพื่อดูรายงานฉบับเต็ม
           </p>
         </div>
-        <dl className="flex">
-          <StatFigure label="ทั้งหมด" value={stats?.total} className="pr-6" />
+        <dl className="flex flex-wrap gap-y-3">
+          <StatFigure label="ทั้งหมด" value={entries.length} className="pr-4 sm:pr-6" />
           <StatFigure
             label="ข่าวจริง"
-            value={stats?.real}
+            value={count('real')}
             labelClass="text-real"
-            className="border-l border-rule-strong px-6"
+            className="border-l border-rule-strong px-4 sm:px-6"
           />
           <StatFigure
             label="ข่าวปลอม"
-            value={stats?.fake}
+            value={count('fake')}
             labelClass="text-fake"
-            className="border-l border-rule-strong pl-6"
+            className="border-l border-rule-strong px-4 sm:px-6"
+          />
+          <StatFigure
+            label="ยังไม่แน่ชัด"
+            value={count('unsure')}
+            labelClass="text-unsure"
+            className="border-l border-rule-strong pl-4 sm:pl-6"
           />
         </dl>
       </div>
@@ -109,7 +121,11 @@ export function HistoryPage() {
             className="field h-12 pr-4 pl-11 text-base"
           />
         </div>
-        <div role="group" aria-label="กรองผลการตรวจ" className="flex h-12 border border-rule-strong">
+        <div
+          role="group"
+          aria-label="กรองผลการตรวจ"
+          className="flex h-12 w-full border border-rule-strong sm:w-auto"
+        >
           {FILTERS.map(([key, label]) => {
             const on = filter === key
             return (
@@ -118,7 +134,7 @@ export function HistoryPage() {
                 type="button"
                 aria-pressed={on}
                 onClick={() => setFilter(key)}
-                className={`flex cursor-pointer items-center px-[18px] text-[0.9375rem] font-medium focus-visible:-outline-offset-2 ${
+                className={`flex flex-1 cursor-pointer items-center justify-center px-2.5 text-[0.9375rem] font-medium whitespace-nowrap focus-visible:-outline-offset-2 sm:flex-none sm:px-[18px] ${
                   on ? 'bg-ink text-card' : 'bg-field text-ink-2 hover:bg-hover'
                 }`}
               >
@@ -140,7 +156,7 @@ export function HistoryPage() {
         </label>
         <button
           type="button"
-          onClick={() => downloadHistoryCsv(items)}
+          onClick={() => downloadHistoryCsv(items, (item) => shownLabel.get(item.id) ?? item.result)}
           disabled={items.length === 0}
           className="btn-quiet h-12 py-0"
           title="ส่งออกรายการเป็นไฟล์ CSV สำหรับเปิดใน Excel หรือ Google Sheets"
@@ -148,23 +164,22 @@ export function HistoryPage() {
           <Download className="size-4" aria-hidden />
           CSV
         </button>
+        <button
+          type="button"
+          onClick={onClear}
+          disabled={items.length === 0}
+          className="btn-quiet h-12 py-0"
+          title="ลบประวัติทั้งหมดในเบราว์เซอร์นี้"
+        >
+          <Trash2 className="size-4" aria-hidden />
+          ล้างประวัติ
+        </button>
       </div>
 
-      {error ? (
-        <div className="border-t border-ink pt-6">
-          <ErrorAlert message={error} />
-        </div>
-      ) : loading ? (
-        <div className="border-t border-ink py-16" role="status">
-          <div className="h-1 max-w-sm overflow-hidden bg-rule" aria-hidden>
-            <div className="animate-indeterminate h-full w-1/3 bg-wine" />
-          </div>
-          <p className="mt-3 text-muted">กำลังโหลดประวัติการตรวจสอบ…</p>
-        </div>
-      ) : items.length === 0 ? (
+      {items.length === 0 ? (
         <EmptyState
           title="ยังไม่มีประวัติการตรวจสอบ"
-          body="เริ่มตรวจหัวข้อข่าวแรก แล้วผลจะถูกบันทึกไว้ที่หน้านี้"
+          body="เริ่มตรวจหัวข้อข่าวแรก แล้วผลจะถูกบันทึกไว้ในเบราว์เซอร์นี้"
           action={
             <Link to="/" className="btn-primary">
               ไปหน้าตรวจข่าว
@@ -204,8 +219,8 @@ export function HistoryPage() {
                 <span role="columnheader">วันที่และเวลา</span>
                 <span role="columnheader" aria-hidden />
               </div>
-              {rows.map((item) => {
-                const tone = item.result === 'ข่าวปลอม' ? 'fake' : 'real'
+              {rows.map(({ item, verdict, score }) => {
+                const tone = verdict.tone
                 return (
                   <div
                     key={item.id}
@@ -213,7 +228,7 @@ export function HistoryPage() {
                     tabIndex={0}
                     onClick={() => open(item)}
                     onKeyDown={(event) => onRowKey(event, item)}
-                    aria-label={`${reportId(item.id)} ${item.result} ${item.title}`}
+                    aria-label={`${reportId(item.id)} ${verdict.stamp} ${item.title}`}
                     className={`${GRID} cursor-pointer border-b border-rule py-[18px] transition-colors hover:bg-row-hover focus-visible:bg-row-hover focus-visible:-outline-offset-2`}
                   >
                     <span role="cell" className="font-mono text-sm text-ink-2">
@@ -223,18 +238,24 @@ export function HistoryPage() {
                       {item.title}
                     </span>
                     <span role="cell">
-                      <ToneChip tone={tone}>{item.result}</ToneChip>
+                      <ToneChip tone={tone}>{verdict.stamp}</ToneChip>
                     </span>
-                    <span role="cell" className="flex items-center gap-3">
-                      <span className="w-[52px] font-mono text-[0.9375rem]">
-                        {pct(item.confidence)}
-                      </span>
-                      <span className="h-1 max-w-20 flex-1 bg-[#E2DCD2]">
-                        <span
-                          className={`block h-full ${tone === 'fake' ? 'bg-fake' : 'bg-real'}`}
-                          style={{ width: `${Math.max(0, Math.min(100, item.confidence))}%` }}
-                        />
-                      </span>
+                    <span
+                      role="cell"
+                      className="flex items-center gap-3"
+                      title={verdict.factCheck ? 'ความคล้ายกับข่าวที่ศูนย์ต่อต้านข่าวปลอมตรวจแล้ว' : undefined}
+                    >
+                      <span className="w-[52px] font-mono text-[0.9375rem]">{pct(score)}</span>
+                      {verdict.factCheck ? (
+                        <span className="text-sm text-muted">AFNC</span>
+                      ) : (
+                        <span className="h-1 max-w-20 flex-1 bg-[#E2DCD2]">
+                          <span
+                            className={`block h-full ${TONE_STYLES[tone].bg}`}
+                            style={{ width: `${Math.max(0, Math.min(100, score))}%` }}
+                          />
+                        </span>
+                      )}
                     </span>
                     <span role="cell" className="text-[0.9375rem] text-ink-2">
                       {formatDate(item.created_at)}
@@ -248,8 +269,7 @@ export function HistoryPage() {
 
           {/* รายการ (มือถือ) */}
           <ul className="border-t border-ink md:hidden">
-            {rows.map((item) => {
-              const tone = item.result === 'ข่าวปลอม' ? 'fake' : 'real'
+            {rows.map(({ item, verdict, score }) => {
               return (
                 <li key={item.id} className="border-b border-rule">
                   <Link
@@ -257,8 +277,11 @@ export function HistoryPage() {
                     className="-mx-2 flex flex-col gap-2.5 px-2 py-4 transition-colors hover:bg-row-hover focus-visible:-outline-offset-2"
                   >
                     <div className="flex items-center justify-between gap-3">
-                      <ToneChip tone={tone}>{item.result}</ToneChip>
-                      <span className="font-mono text-sm text-ink-2">{pct(item.confidence)}</span>
+                      <ToneChip tone={verdict.tone}>{verdict.stamp}</ToneChip>
+                      <span className="font-mono text-sm text-ink-2">
+                        {verdict.factCheck && 'AFNC '}
+                        {pct(score)}
+                      </span>
                     </div>
                     <p className="text-base leading-[1.65] break-words">{item.title}</p>
                     <div className="flex justify-between gap-3 text-sm text-muted">
@@ -272,7 +295,7 @@ export function HistoryPage() {
           </ul>
 
           <p className="mt-4 text-sm text-muted">
-            แสดง {number(rows.length)} จาก {number(items.length)} รายการล่าสุด
+            แสดง {number(rows.length)} จาก {number(items.length)} รายการ
           </p>
         </>
       )}

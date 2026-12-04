@@ -1,4 +1,4 @@
-import type { HistoryItem, ModelInfo, PredictResult, Stats, WordWeight } from './types'
+import type { ModelInfo, PredictResult, WordWeight } from './types'
 
 export class ApiError extends Error {}
 
@@ -28,8 +28,6 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   info: () => request<ModelInfo>('/api/info'),
-  stats: () => request<Stats>('/api/stats'),
-  history: (limit = 100) => request<HistoryItem[]>(`/api/history?limit=${limit}`),
   predict: (title: string) =>
     request<PredictResult>('/api/predict', {
       method: 'POST',

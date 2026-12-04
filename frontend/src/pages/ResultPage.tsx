@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { SimilarFactChecks } from '../components/SimilarFactChecks'
 import { WordHighlights } from '../components/WordHighlights'
-import { ErrorAlert, Notice, ProbabilityScale } from '../components/ui'
-import { api, errorMessage } from '../lib/api'
+import { Notice, ProbabilityScale } from '../components/ui'
 import type { CheckState } from '../lib/checkState'
 import { formatDate, number, parseCreatedAt, pct, reportId } from '../lib/format'
-import type { ConfidenceLevel, FactCheck, HistoryItem, Label, ModelInfo } from '../lib/types'
+import { loadHistory, type StoredCheck } from '../lib/history'
+import type { ConfidenceLevel, FactCheck, Label, ModelInfo } from '../lib/types'
 import { LEVEL_LABEL, TONE_STYLES, confidenceLevel, getVerdict, unsureBand } from '../lib/verdict'
 
 /** ข้อมูลที่หน้ารายงานใช้ ไม่ว่าจะมาจากผลตรวจล่าสุดหรือจากประวัติ */
@@ -18,13 +18,12 @@ interface Report {
   confidence_level: ConfidenceLevel
   fake_probability: number
   real_probability: number
-  /** null = รายการจากประวัติ ซึ่งไม่ได้เก็บผลเทียบ AFNC ไว้ */
-  similar: FactCheck[] | null
+  similar: FactCheck[]
   evidence_conflict: boolean
   date: Date | null
 }
 
-function fromHistory(item: HistoryItem, info: ModelInfo | null): Report {
+function fromHistory(item: StoredCheck, info: ModelInfo | null): Report {
   return {
     id: item.id,
     title: item.title,
@@ -33,15 +32,15 @@ function fromHistory(item: HistoryItem, info: ModelInfo | null): Report {
     confidence_level: confidenceLevel(item.confidence, info),
     fake_probability: item.fake_probability,
     real_probability: item.real_probability,
-    similar: null,
-    evidence_conflict: false,
+    similar: item.similar,
+    evidence_conflict: item.evidence_conflict,
     date: parseCreatedAt(item.created_at),
   }
 }
 
 interface Props {
-  /** ผลตรวจล่าสุด (เส้นทาง /result) ถ้าไม่ส่ง จะอ่าน id จาก /history/:id */
-  check?: CheckState
+  /** ผลตรวจล่าสุด ใช้ที่ /result และใช้คำอธิบายรายคำซ้ำเมื่อ /history/:id เป็นรายการเดียวกัน */
+  check: CheckState
   info: ModelInfo | null
   onNewCheck: () => void
   onRecheck: (title: string) => void
@@ -50,49 +49,22 @@ interface Props {
 export function ResultPage({ check, info, onNewCheck, onRecheck }: Props) {
   const { id } = useParams()
   const historyId = id !== undefined ? Number(id) : null
-  // ผลการโหลดรายการจากประวัติ ผูกกับ id ที่โหลด เพื่อรู้ว่ายังโหลด id ปัจจุบันไม่เสร็จ
-  const [loaded, setLoaded] = useState<{
-    id: number
-    item: HistoryItem | null
-    error: string | null
-  } | null>(null)
-  const current = loaded && loaded.id === historyId ? loaded : null
-  const item = current?.item ?? null
-  const loadError = current?.error ?? null
-  const loading = historyId !== null && !current
-
-  useEffect(() => {
-    if (historyId === null) return
-    let cancelled = false
-    api
-      .history(1000)
-      .then((items) => {
-        if (cancelled) return
-        const found = items.find((entry) => entry.id === historyId) ?? null
-        setLoaded({
-          id: historyId,
-          item: found,
-          error: found ? null : 'ไม่พบรายการนี้ในประวัติการตรวจสอบ',
-        })
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setLoaded({ id: historyId, item: null, error: errorMessage(err) })
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [historyId])
-
   const crumb =
     historyId === null
       ? { to: '/', label: 'ตรวจข่าว' }
       : { to: '/history', label: 'ประวัติการตรวจสอบ' }
 
   let report: Report | null = null
-  if (historyId === null && check?.result) {
-    report = { ...check.result, id: null, date: check.checkedAt }
-  } else if (item) {
-    report = fromHistory(item, info)
+  let words: CheckState | undefined
+  if (historyId === null) {
+    if (check.result) {
+      report = { ...check.result, id: check.historyId, date: check.checkedAt }
+      words = check
+    }
+  } else {
+    const item = loadHistory().find((entry) => entry.id === historyId)
+    if (item) report = fromHistory(item, info)
+    if (item && check.result && check.historyId === historyId) words = check
   }
 
   if (!report) {
@@ -100,39 +72,24 @@ export function ResultPage({ check, info, onNewCheck, onRecheck }: Props) {
       <main className="shell py-[clamp(48px,6vw,96px)]">
         <Breadcrumb crumb={crumb} />
         <div className="max-w-xl pt-12">
-          {loading ? (
-            <div role="status">
-              <div className="h-1 overflow-hidden bg-rule" aria-hidden>
-                <div className="animate-indeterminate h-full w-1/3 bg-wine" />
-              </div>
-              <p className="mt-3 text-muted">กำลังโหลดรายงาน…</p>
-            </div>
-          ) : (
-            <>
-              <h1 className="font-serif text-[2rem] leading-[1.35] font-semibold">
-                {historyId === null ? 'ยังไม่มีผลการตรวจ' : 'ไม่พบรายงาน'}
-              </h1>
-              <div className="mt-4">
-                {loadError ? (
-                  <ErrorAlert message={loadError} />
-                ) : (
-                  <p className="text-[1.0625rem] text-ink-2">
-                    ตรวจข่าวก่อน แล้วรายงานฉบับเต็มจะแสดงที่หน้านี้
-                  </p>
-                )}
-              </div>
-              <div className="mt-7 flex flex-wrap gap-3">
-                <button type="button" onClick={onNewCheck} className="btn-primary">
-                  ไปหน้าตรวจข่าว
-                </button>
-                {historyId !== null && (
-                  <Link to="/history" className="btn-outline">
-                    กลับไปประวัติ
-                  </Link>
-                )}
-              </div>
-            </>
-          )}
+          <h1 className="font-serif text-[2rem] leading-[1.35] font-semibold">
+            {historyId === null ? 'ยังไม่มีผลการตรวจ' : 'ไม่พบรายงาน'}
+          </h1>
+          <p className="mt-4 text-[1.0625rem] text-ink-2">
+            {historyId === null
+              ? 'ตรวจข่าวก่อน แล้วรายงานฉบับเต็มจะแสดงที่หน้านี้'
+              : 'ไม่พบรายการนี้ในประวัติของเบราว์เซอร์นี้ ประวัติเก็บแยกตามเบราว์เซอร์และอุปกรณ์'}
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            <button type="button" onClick={onNewCheck} className="btn-primary">
+              ไปหน้าตรวจข่าว
+            </button>
+            {historyId !== null && (
+              <Link to="/history" className="btn-outline">
+                กลับไปประวัติ
+              </Link>
+            )}
+          </div>
         </div>
       </main>
     )
@@ -143,7 +100,7 @@ export function ResultPage({ check, info, onNewCheck, onRecheck }: Props) {
       report={report}
       info={info}
       crumb={crumb}
-      words={historyId === null ? check : undefined}
+      words={words}
       onNewCheck={onNewCheck}
       onRecheck={onRecheck}
     />
@@ -189,7 +146,7 @@ function ReportView({
 }) {
   const [copied, setCopied] = useState(false)
   const verdict = getVerdict(
-    { ...report, similar: report.similar ?? [] },
+    report,
     info?.strong_similarity ?? 0.5,
   )
   const style = TONE_STYLES[verdict.tone]
@@ -344,16 +301,21 @@ function ReportView({
             </ol>
           </div>
 
-          {report.similar !== null ? (
-            <SimilarFactChecks matches={report.similar} strong={!!verdict.factCheck} />
-          ) : (
+          <SimilarFactChecks matches={report.similar} strong={!!verdict.factCheck} />
+
+          {words && !verdict.factCheck && (
+            <WordHighlights
+              words={words.explanation}
+              loading={!words.explanation && !words.explainError}
+              error={words.explainError}
+              result={report.result}
+            />
+          )}
+          {!words && !verdict.factCheck && (
             <div className="border-t border-ink pt-5">
-              <h2 className="text-[1.0625rem] font-semibold">
-                ข่าวที่ศูนย์ต่อต้านข่าวปลอมเคยตรวจ และคำที่มีผลต่อการประเมิน
-              </h2>
+              <h2 className="text-[1.0625rem] font-semibold">คำที่มีผลต่อการประเมิน</h2>
               <p className="mt-2 text-base leading-[1.75] text-ink-2">
-                ประวัติเก็บเฉพาะผลจากโมเดล ตรวจข่าวนี้อีกครั้งเพื่อเทียบกับฐานข้อมูลศูนย์ต่อต้านข่าวปลอม
-                และดูว่าคำใดมีผลต่อการประเมิน
+                ประวัติไม่ได้เก็บน้ำหนักของแต่ละคำไว้ ตรวจข่าวนี้อีกครั้งเพื่อดูว่าคำใดมีผลต่อการประเมิน
               </p>
               <button
                 type="button"
@@ -363,15 +325,6 @@ function ReportView({
                 ตรวจข่าวนี้อีกครั้ง
               </button>
             </div>
-          )}
-
-          {words && !verdict.factCheck && (
-            <WordHighlights
-              words={words.explanation}
-              loading={!words.explanation && !words.explainError}
-              error={words.explainError}
-              result={report.result}
-            />
           )}
         </div>
 

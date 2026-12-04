@@ -98,9 +98,11 @@ export default function App() {
           />
           <Route
             path="/history/:id"
-            element={<ResultPage info={info} onNewCheck={newCheck} onRecheck={recheck} />}
+            element={
+              <ResultPage check={check} info={info} onNewCheck={newCheck} onRecheck={recheck} />
+            }
           />
-          <Route path="/history" element={<HistoryPage />} />
+          <Route path="/history" element={<HistoryPage info={info} />} />
           <Route path="/about" element={<AboutPage info={info} />} />
           <Route
             path="*"
