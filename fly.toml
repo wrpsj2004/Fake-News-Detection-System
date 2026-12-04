@@ -1,0 +1,38 @@
+# Fly.io config. Before the first deploy, change `app` to a unique name
+# (it becomes <app>.fly.dev). Steps are in README.md under "Deploy".
+app = "thai-fake-news-detection"
+primary_region = "sin"   # Singapore, closest Fly region to Thailand
+
+[build]
+  dockerfile = "Dockerfile"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  # Keep one machine running: a cold start loads the model and takes ~30 s.
+  # To save cost, set auto_stop_machines = "stop" and min_machines_running = 0.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 20
+    hard_limit = 40
+
+  [[http_service.checks]]
+    grace_period = "90s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/api/info"
+
+# SQLite history (database/fake_news.db) survives deploys and restarts
+[mounts]
+  source = "history"
+  destination = "/app/database"
+
+[[vm]]
+  memory = "2gb"
+  cpu_kind = "shared"
+  cpus = 2

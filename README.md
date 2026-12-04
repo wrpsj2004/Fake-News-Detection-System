@@ -54,11 +54,13 @@ Each check gives three things:
 The web app has four pages:
 
 - **Check news** (`/`): enter a headline or pick an example. The result appears next to the input: the verdict, its confidence, where it falls on a real-to-fake probability scale, a short explanation and suggested next steps. The most recent checks are shown on the scale at the top of the page. Press Ctrl + Enter to check.
-- **Report** (`/result`, `/history/:id`): the full report for the latest check or a past one: verdict, probability scale, matching AFNC fact-checks, highlighted words and report details, with a button to copy the result. History stores only the model's result, so a past check's report offers to check the headline again to see AFNC matches and highlighted words.
-- **History** (`/history`): search by text or report ID (such as TFN-0042), filter by result, sort by date or confidence, open a report and download past checks as CSV.
+- **Report** (`/result`, `/history/:id`): the full report for the latest check or a past one: verdict, probability scale, matching AFNC fact-checks, highlighted words and report details, with a button to copy the result. Word highlights are not stored, so a past check's report offers to check the headline again to see them.
+- **History** (`/history`): the visitor's own checks, kept in their browser (localStorage, up to 200). Search by text or report ID (such as TFN-0042), filter by result, sort by date or confidence, open a report, download as CSV or clear it.
 - **About** (`/about`): how the system works, accuracy and limitations.
 
 The pages work on phones. Interactive API docs are at `/docs` while the backend is running.
+
+The server also saves every check to SQLite (`database/fake_news.db`) so the owner can review usage. Visitors cannot read it: `/api/history` and `/api/stats` answer only requests from the server machine itself, or requests with `Authorization: Bearer <ADMIN_TOKEN>` when the `ADMIN_TOKEN` environment variable is set. The page tells visitors that checks are saved.
 
 ## Getting started
 
@@ -113,6 +115,44 @@ The Streamlit version uses the same model and history database:
 streamlit run app.py
 ```
 
+## Deploy
+
+The repository includes a `Dockerfile` and `fly.toml` for [Fly.io](https://fly.io). The image holds the built frontend, the API, the model weights and the AFNC index, and runs on CPU in 2 GB of RAM. Checks take under a second; the word highlights take several seconds on CPU.
+
+Build from a folder that has the trained weights in `models/wangchanberta_v2/` (they are not in git) and the full AFNC download in `data/external/afnc/afnc_posts.csv` (`python src/fetch_afnc.py`). `fly deploy` uploads this folder, filtered by `.dockerignore`.
+
+1. Install [flyctl](https://fly.io/docs/flyctl/install/) and sign in with `fly auth login`.
+2. In `fly.toml`, change `app` to a unique name. The site will also be at `https://<name>.fly.dev`.
+3. Create the app, a volume for the history database and the admin token, then deploy:
+
+   ```bash
+   fly apps create <name>
+   fly volumes create history --region sin --size 1
+   fly secrets set ADMIN_TOKEN=<a long random string>
+   fly deploy
+   ```
+
+4. Add your domain and create the DNS records that `fly certs add` prints (usually A and AAAA records for the root domain, or a CNAME to `<name>.fly.dev` for a subdomain such as `www`):
+
+   ```bash
+   fly certs add example.com
+   fly certs show example.com   # repeat until the certificate is issued
+   ```
+
+To read the saved history: `curl -H "Authorization: Bearer <ADMIN_TOKEN>" "https://example.com/api/history?limit=100"`.
+
+`fly.toml` keeps one machine running, because starting a stopped machine loads the model and takes about 30 seconds. Set `auto_stop_machines = "stop"` and `min_machines_running = 0` to pay less and accept that delay.
+
+The AFNC headlines shown as evidence come from a source that does not publish a licence (see [Data](#data)). Check its terms before running a public site.
+
+To test the image locally:
+
+```bash
+docker build -t thai-fake-news .
+docker run -p 8000:8000 -v tfn-history:/app/database thai-fake-news
+# open http://127.0.0.1:8000
+```
+
 ## Reproducing the pipeline
 
 | Step | Script | Output |
@@ -157,13 +197,15 @@ Run every script from the project root. All splits use `random_state=42`, so the
 frontend/               React + TypeScript web app (Vite, Tailwind CSS, React Router)
   src/pages/            Check news, Report, History and About pages
   src/components/       Result panel, probability scale, AFNC matches, word highlights, shared UI
-  src/lib/              Typed API client, types, formatting
+  src/lib/              Typed API client, browser history, types, formatting
   scripts/              Dev helpers used by npm run dev:all
-api.py                  FastAPI backend: /api/predict, /api/explain, /api/history, /api/stats, /api/info
+api.py                  FastAPI backend: /api/predict, /api/explain, /api/info; /api/history and /api/stats for the owner only
 predictor.py            Model loading, prediction and SHAP word importance, shared by api.py and app.py
 evidence.py             Search for similar headlines AFNC has already fact-checked
 database.py             SQLite prediction history
 app.py                  Streamlit version of the app
+Dockerfile, fly.toml    Container image and Fly.io config (see Deploy)
+requirements-api.txt    Runtime dependencies for the deployed API
 src/                    Data, training and evaluation scripts
 data/raw/               Original dataset
 data/processed/         Cleaned data, features and the AFNC subset
