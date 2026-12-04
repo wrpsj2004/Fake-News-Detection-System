@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+/*
+ * "The Verification Desk" — editorial grid, hairline rules, square corners.
+ * Noto Serif Thai for display, IBM Plex Sans Thai for text, IBM Plex Mono for figures.
+ * One accent (wine) plus three verdict colours: real (green), fake (red), unsure (amber).
+ */
+:root {
+  --paper: #f6f3ee;
+  --card: #fbfaf7;
+  --sunk: #f1ede6;
+  --field: #fffefc;
+  --hover: #ece7df;
+  --row-hover: #efebe4;
+
+  --ink: #1c1a18;
+  --ink-2: #45403b;
+  --muted: #6e675f;
+  --faint: #8a837a;
+
+  --rule: #ded7cc;
+  --rule-strong: #cfc7ba;
+  --rule-input: #8f877c;
+  --tick: #a79e91;
+
+  --wine: #6a1b2a;
+  --wine-hover: #541522;
+
+  --real: #2e6a3e;
+  --real-tint: #e3eee4;
+  --real-band: #d7e6d9;
+
+  --fake: #a8261b;
+  --fake-tint: #f5e3df;
+  --fake-band: #efd3cd;
+
+  --unsure: #95600a;
+  --unsure-ink: #6b4507;
+  --unsure-tint: #f4e9cf;
+  --unsure-band: #efe0be;
+
+  color-scheme: light;
+}
+
+@theme inline {
+  --font-sans: "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Noto Serif Thai", ui-serif, Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-sunk: var(--sunk);
+  --color-field: var(--field);
+  --color-hover: var(--hover);
+  --color-row-hover: var(--row-hover);
+
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-rule-input: var(--rule-input);
+  --color-tick: var(--tick);
+
+  --color-wine: var(--wine);
+  --color-wine-hover: var(--wine-hover);
+
+  --color-real: var(--real);
+  --color-real-tint: var(--real-tint);
+  --color-real-band: var(--real-band);
+  --color-fake: var(--fake);
+  --color-fake-tint: var(--fake-tint);
+  --color-fake-band: var(--fake-band);
+  --color-unsure: var(--unsure);
+  --color-unsure-ink: var(--unsure-ink);
+  --color-unsure-tint: var(--unsure-tint);
+  --color-unsure-band: var(--unsure-band);
+}
+
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+  }
+
+  body {
+    @apply bg-paper text-ink antialiased;
+    font-size: 1rem;
+    line-height: 1.65;
+    overflow-x: hidden;
+  }
+
+  ::selection {
+    background: var(--wine);
+    color: var(--card);
+  }
+
+  textarea::placeholder,
+  input::placeholder {
+    color: #7a736b;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--wine);
+    outline-offset: 3px;
+  }
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-[1320px] px-5 sm:px-8 lg:px-14;
+  }
+
+  .btn-primary {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2.5 bg-wine px-[22px] py-3.5 text-base font-medium text-card transition-colors duration-150 hover:bg-wine-hover disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-wine;
+  }
+  .btn-primary:focus-visible {
+    outline-color: var(--ink);
+  }
+
+  .btn-outline {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 border border-ink px-5 py-[13px] text-base font-medium text-ink transition-colors duration-150 hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45;
+  }
+
+  .btn-quiet {
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 border border-rule-strong px-5 py-[13px] text-base font-medium text-ink-2 transition-colors duration-150 hover:border-rule-input hover:bg-hover disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent;
+  }
+
+  .field {
+    @apply w-full rounded-none border border-rule-strong bg-field text-ink transition-[border-color,box-shadow] duration-150 outline-none hover:border-rule-input focus:border-ink focus:shadow-[0_0_0_3px_rgba(106,27,42,0.16)];
+  }
+
+  .link-wine {
+    @apply font-medium text-wine underline-offset-4 transition-colors hover:text-fake hover:underline;
+  }
+
+  .animate-reveal {
+    animation: reveal-up 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  .animate-indeterminate {
+    animation: progress-indeterminate 1.4s ease-in-out infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-reveal,
+  .animate-indeterminate {
+    animation: none !important;
+  }
+}
