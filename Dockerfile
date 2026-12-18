@@ -39,8 +39,9 @@ COPY data/processed/afnc_new.csv data/processed/
 COPY data/external/afnc/afnc_posts.csv data/external/afnc/
 COPY --from=web /web/dist frontend/dist
 
-# SQLite history lives here; mount a persistent volume on this path
-RUN mkdir -p database
+# SQLite history lives here; mount a persistent volume on this path.
+# World-writable because Hugging Face Spaces runs the container as uid 1000, not root.
+RUN mkdir -p database && chmod 777 database
 VOLUME ["/app/database"]
 
 EXPOSE 8000

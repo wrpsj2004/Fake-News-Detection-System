@@ -117,6 +117,20 @@ streamlit run app.py
 
 ## Deploy
 
+### Hugging Face Spaces (free)
+
+The free CPU Space (2 vCPU, 16 GB RAM) runs the same `Dockerfile`. From a folder that has the trained weights and the AFNC download (see below):
+
+```bash
+pip install -U huggingface_hub
+hf auth login                              # token with write access
+python deploy_hf.py <user>/<space-name>    # creates the Space and uploads; re-run to redeploy
+```
+
+Then add `ADMIN_TOKEN` under the Space's *Settings → Variables and secrets* (as a secret). The site is at `https://<user>-<space-name>.hf.space`. Limits of the free tier: the Space sleeps after about 48 hours without visitors and wakes on the next visit (the model loads again), the history database is lost when the Space restarts, and custom domains are not supported.
+
+### Fly.io
+
 The repository includes a `Dockerfile` and `fly.toml` for [Fly.io](https://fly.io). The image holds the built frontend, the API, the model weights and the AFNC index, and runs on CPU in 2 GB of RAM. Checks take under a second; the word highlights take several seconds on CPU.
 
 Build from a folder that has the trained weights in `models/wangchanberta_v2/` (they are not in git) and the full AFNC download in `data/external/afnc/afnc_posts.csv` (`python src/fetch_afnc.py`). `fly deploy` uploads this folder, filtered by `.dockerignore`.
@@ -205,6 +219,7 @@ evidence.py             Search for similar headlines AFNC has already fact-check
 database.py             SQLite prediction history
 app.py                  Streamlit version of the app
 Dockerfile, fly.toml    Container image and Fly.io config (see Deploy)
+deploy_hf.py            Upload to a Hugging Face Space (see Deploy)
 requirements-api.txt    Runtime dependencies for the deployed API
 src/                    Data, training and evaluation scripts
 data/raw/               Original dataset
