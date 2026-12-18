@@ -33,7 +33,7 @@ v2 on the combined test set catches **91.88%** of fake headlines and **86.83%** 
 ## How it works
 
 ```
-React + TypeScript (frontend/)                FastAPI (api.py)
+React + TypeScript (frontend/)                FastAPI (backend/)
 ┌─────────────────────────────┐   POST /api/predict   ┌──────────────────────────────────────────┐
 │ /             Check news    │ ────────────────────▶ │ WangchanBERTa verdict (predictor.py)     │
 │ /result       Report        │                       │ similar AFNC fact-checks (evidence.py)   │
@@ -101,11 +101,11 @@ npm run dev:all
 
 `dev:all` starts the API with the project's `.venv`, waits until the model has loaded (about 10 seconds), then starts Vite, which forwards `/api` requests to port 8000. Press Ctrl + C to stop both. To run them in separate terminals instead, use `npm run dev:api` and `npm run dev`.
 
-To serve everything from one server, build the frontend once. `api.py` then serves the built pages too:
+To serve everything from one server, build the frontend once. The API then serves the built pages too:
 
 ```bash
 cd frontend && npm run build && cd ..
-uvicorn api:app
+uvicorn backend.api:app
 # open http://127.0.0.1:8000
 ```
 
@@ -117,9 +117,11 @@ streamlit run app.py
 
 ## Deploy
 
+The `Dockerfile` builds one image with the built frontend, the API, the model weights and the AFNC index; it runs on CPU in about 2 GB of RAM. Checks take under a second; the word highlights take several seconds on CPU. Build from a folder that has the trained weights in `models/wangchanberta_v2/` (they are not in git) and the full AFNC download in `data/external/afnc/afnc_posts.csv` (`python src/fetch_afnc.py`).
+
 ### This computer + Cloudflare Tunnel (free)
 
-`docker-compose.yml` runs the image on this computer together with `cloudflared`, which publishes it on your domain through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/). No open ports or public IP are needed; the site is up while the computer and Docker are running. Build from a folder that has the trained weights and the AFNC download (see Fly.io below).
+`docker-compose.yml` runs the image on this computer together with `cloudflared`, which publishes it on your domain through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/). No open ports or public IP are needed; the site is up while the computer and Docker are running.
 
 1. Add the domain to a free Cloudflare account and change its nameservers at the registrar to the two Cloudflare gives you.
 2. Create the tunnel with the [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) CLI (no Zero Trust plan needed):
@@ -146,33 +148,7 @@ streamlit run app.py
 
 Check locally at http://127.0.0.1:8000. To update after a code change, run the same command again. The history database is kept in the `history` Docker volume.
 
-### Fly.io
-
-The repository includes a `Dockerfile` and `fly.toml` for [Fly.io](https://fly.io). The image holds the built frontend, the API, the model weights and the AFNC index, and runs on CPU in 2 GB of RAM. Checks take under a second; the word highlights take several seconds on CPU.
-
-Build from a folder that has the trained weights in `models/wangchanberta_v2/` (they are not in git) and the full AFNC download in `data/external/afnc/afnc_posts.csv` (`python src/fetch_afnc.py`). `fly deploy` uploads this folder, filtered by `.dockerignore`.
-
-1. Install [flyctl](https://fly.io/docs/flyctl/install/) and sign in with `fly auth login`.
-2. In `fly.toml`, change `app` to a unique name. The site will also be at `https://<name>.fly.dev`.
-3. Create the app, a volume for the history database and the admin token, then deploy:
-
-   ```bash
-   fly apps create <name>
-   fly volumes create history --region sin --size 1
-   fly secrets set ADMIN_TOKEN=<a long random string>
-   fly deploy
-   ```
-
-4. Add your domain and create the DNS records that `fly certs add` prints (usually A and AAAA records for the root domain, or a CNAME to `<name>.fly.dev` for a subdomain such as `www`):
-
-   ```bash
-   fly certs add example.com
-   fly certs show example.com   # repeat until the certificate is issued
-   ```
-
 To read the saved history: `curl -H "Authorization: Bearer <ADMIN_TOKEN>" "https://example.com/api/history?limit=100"`.
-
-`fly.toml` keeps one machine running, because starting a stopped machine loads the model and takes about 30 seconds. Set `auto_stop_machines = "stop"` and `min_machines_running = 0` to pay less and accept that delay.
 
 The AFNC headlines shown as evidence come from a source that does not publish a licence (see [Data](#data)). Check its terms before running a public site.
 
@@ -230,12 +206,13 @@ frontend/               React + TypeScript web app (Vite, Tailwind CSS, React Ro
   src/components/       Result panel, probability scale, AFNC matches, word highlights, shared UI
   src/lib/              Typed API client, browser history, types, formatting
   scripts/              Dev helpers used by npm run dev:all
-api.py                  FastAPI backend: /api/predict, /api/explain, /api/info; /api/history and /api/stats for the owner only
-predictor.py            Model loading, prediction and SHAP word importance, shared by api.py and app.py
-evidence.py             Search for similar headlines AFNC has already fact-checked
-database.py             SQLite prediction history
+backend/
+  api.py                FastAPI backend: /api/predict, /api/explain, /api/info; /api/history and /api/stats for the owner only
+  predictor.py          Model loading, prediction and SHAP word importance, shared by api.py and app.py
+  evidence.py           Search for similar headlines AFNC has already fact-checked
+  database.py           SQLite prediction history
 app.py                  Streamlit version of the app
-Dockerfile, fly.toml    Container image and Fly.io config (see Deploy)
+Dockerfile              Container image (see Deploy)
 docker-compose.yml      Run on this computer behind a Cloudflare Tunnel (see Deploy)
 requirements-api.txt    Runtime dependencies for the deployed API
 src/                    Data, training and evaluation scripts

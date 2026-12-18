@@ -1,9 +1,7 @@
 # Send only what the image needs (see Dockerfile)
 *
-!api.py
-!predictor.py
-!evidence.py
-!database.py
+!backend/
+backend/__pycache__/
 !requirements-api.txt
 !models/wangchanberta_v2/
 !data/processed/afnc_new.csv

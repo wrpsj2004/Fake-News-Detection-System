@@ -4,13 +4,13 @@ import html
 import streamlit as st
 import pandas as pd
 
-from database import (
+from backend.database import (
     init_db,
     save_prediction,
     get_history,
     get_statistics
 )
-from predictor import (
+from backend.predictor import (
     MODEL_ACCURACY,
     MAX_INPUT_CHARS,
     LOW_CONFIDENCE,

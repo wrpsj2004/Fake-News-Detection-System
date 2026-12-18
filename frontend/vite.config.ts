@@ -6,7 +6,7 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    // ส่งคำขอ /api ไปที่ FastAPI (uvicorn api:app) ระหว่างพัฒนา
+    // ส่งคำขอ /api ไปที่ FastAPI (uvicorn backend.api:app) ระหว่างพัฒนา
     proxy: {
       '/api': 'http://127.0.0.1:8000',
     },

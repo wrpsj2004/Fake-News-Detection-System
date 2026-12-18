@@ -12,7 +12,7 @@ from sklearn.metrics import accuracy_score, recall_score
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from evidence import strip_verdict  # noqa: E402
+from backend.evidence import strip_verdict  # noqa: E402
 
 # ==========================================
 # เปรียบเทียบโมเดล WangchanBERTa บน Test set เดียวกัน

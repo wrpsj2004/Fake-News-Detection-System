@@ -1,4 +1,4 @@
-// Start the FastAPI backend (api.py) with the project's virtual environment.
+// Start the FastAPI backend (backend/api.py) with the project's virtual environment.
 // Used by `npm run dev:api` and `npm run dev:all`.
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -20,7 +20,7 @@ if (!existsSync(python)) {
 
 const child = spawn(
   python,
-  ['-m', 'uvicorn', 'api:app', '--reload', '--host', '127.0.0.1', '--port', '8000'],
+  ['-m', 'uvicorn', 'backend.api:app', '--reload', '--host', '127.0.0.1', '--port', '8000'],
   { cwd: root, stdio: 'inherit', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } },
 )
 
