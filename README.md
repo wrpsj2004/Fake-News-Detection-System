@@ -117,17 +117,34 @@ streamlit run app.py
 
 ## Deploy
 
-### Hugging Face Spaces (free)
+### This computer + Cloudflare Tunnel (free)
 
-The free CPU Space (2 vCPU, 16 GB RAM) runs the same `Dockerfile`. From a folder that has the trained weights and the AFNC download (see below):
+`docker-compose.yml` runs the image on this computer together with `cloudflared`, which publishes it on your domain through a [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/). No open ports or public IP are needed; the site is up while the computer and Docker are running. Build from a folder that has the trained weights and the AFNC download (see Fly.io below).
 
-```bash
-pip install -U huggingface_hub
-hf auth login                              # token with write access
-python deploy_hf.py <user>/<space-name>    # creates the Space and uploads; re-run to redeploy
-```
+1. Add the domain to a free Cloudflare account and change its nameservers at the registrar to the two Cloudflare gives you.
+2. Create the tunnel with the [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) CLI (no Zero Trust plan needed):
 
-Then add `ADMIN_TOKEN` under the Space's *Settings → Variables and secrets* (as a secret). The site is at `https://<user>-<space-name>.hf.space`. Limits of the free tier: the Space sleeps after about 48 hours without visitors and wakes on the next visit (the model loads again), the history database is lost when the Space restarts, and custom domains are not supported.
+   ```bash
+   cloudflared tunnel login                                   # pick your domain in the browser
+   cloudflared tunnel create thaifakenews
+   cloudflared tunnel route dns thaifakenews example.com      # points the domain at the tunnel
+   cloudflared tunnel token thaifakenews                      # prints TUNNEL_TOKEN
+   ```
+
+3. Create `.env` next to `docker-compose.yml` (it is git-ignored):
+
+   ```
+   TUNNEL_TOKEN=<output of cloudflared tunnel token>
+   ADMIN_TOKEN=<a long random string>
+   ```
+
+4. Start both containers; they restart on their own whenever Docker starts:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+Check locally at http://127.0.0.1:8000. To update after a code change, run the same command again. The history database is kept in the `history` Docker volume.
 
 ### Fly.io
 
@@ -219,7 +236,7 @@ evidence.py             Search for similar headlines AFNC has already fact-check
 database.py             SQLite prediction history
 app.py                  Streamlit version of the app
 Dockerfile, fly.toml    Container image and Fly.io config (see Deploy)
-deploy_hf.py            Upload to a Hugging Face Space (see Deploy)
+docker-compose.yml      Run on this computer behind a Cloudflare Tunnel (see Deploy)
 requirements-api.txt    Runtime dependencies for the deployed API
 src/                    Data, training and evaluation scripts
 data/raw/               Original dataset

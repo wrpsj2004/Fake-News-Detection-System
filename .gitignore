@@ -16,3 +16,6 @@ data/external/
 
 # App prediction history (created on first run)
 database/fake_news.db
+
+# Secrets for docker compose (tunnel token, admin token)
+.env
