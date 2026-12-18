@@ -1,7 +1,7 @@
 # Thai Fake News Detection: FastAPI backend + built React frontend in one image.
 #
 # The model weights (models/wangchanberta_v2/model.safetensors) are not in git,
-# so build from a folder where they exist (`fly deploy` uploads the local folder).
+# so build from a folder where they exist.
 
 # ---- 1. Build the frontend ----
 FROM node:22-slim AS web
@@ -33,7 +33,7 @@ RUN pip install --no-cache-dir torch==2.11.0 --index-url https://download.pytorc
 COPY requirements-api.txt .
 RUN pip install --no-cache-dir -r requirements-api.txt
 
-COPY api.py predictor.py evidence.py database.py ./
+COPY backend/ backend/
 COPY models/wangchanberta_v2/ models/wangchanberta_v2/
 COPY data/processed/afnc_new.csv data/processed/
 COPY data/external/afnc/afnc_posts.csv data/external/afnc/
@@ -45,4 +45,4 @@ VOLUME ["/app/database"]
 
 EXPOSE 8000
 # One worker: each worker loads its own copy of the model
-CMD ["uvicorn", "api:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["uvicorn", "backend.api:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

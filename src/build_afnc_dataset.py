@@ -8,7 +8,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.neighbors import NearestNeighbors
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from evidence import VERDICT_WORDS, stated_verdict, strip_verdict  # noqa: E402
+from backend.evidence import VERDICT_WORDS, stated_verdict, strip_verdict  # noqa: E402
 
 # ==========================================
 # สร้างชุดข้อมูลเพิ่มจากศูนย์ต่อต้านข่าวปลอม (src/fetch_afnc.py)

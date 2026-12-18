@@ -22,8 +22,8 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, StringConstraints
 
-from database import init_db, save_prediction, get_history, get_statistics
-from evidence import (
+from .database import init_db, save_prediction, get_history, get_statistics
+from .evidence import (
     MIN_SIMILARITY,
     STRONG_SIMILARITY,
     VERY_SIMILAR,
@@ -32,7 +32,7 @@ from evidence import (
     index_size,
     load_index
 )
-from predictor import (
+from .predictor import (
     DEVICE,
     HIGH_CONFIDENCE,
     LOW_CONFIDENCE,
@@ -44,7 +44,7 @@ from predictor import (
     predict_news
 )
 
-FRONTEND_DIST = Path(__file__).resolve().parent / "frontend" / "dist"
+FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 Label = Literal["ข่าวปลอม", "ข่าวจริง"]
 

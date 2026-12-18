@@ -4,7 +4,7 @@ from pathlib import Path
 # Add the project root to the import path so database.py can be found
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from database import get_history, get_statistics
+from backend.database import get_history, get_statistics
 
 # ตรวจสอบจำนวนข้อมูล
 total, real_news, fake_news = get_statistics()

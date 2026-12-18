@@ -22,7 +22,7 @@ from transformers import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from evidence import strip_verdict  # noqa: E402
+from backend.evidence import strip_verdict  # noqa: E402
 
 # ==========================================
 # 1. CONFIG

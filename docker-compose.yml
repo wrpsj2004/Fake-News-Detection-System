@@ -1,0 +1,28 @@
+# Run the site on this computer and publish it through a Cloudflare Tunnel.
+# Put TUNNEL_TOKEN (and optionally ADMIN_TOKEN) in .env, then: docker compose up -d --build
+# Steps are in README.md under "Deploy".
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
+    volumes:
+      - history:/app/database
+    ports:
+      - "127.0.0.1:8000:8000"   # for checking on this computer only; visitors come through the tunnel
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    # Reaches the app at http://app:8000 over the compose network. Do not point the
+    # tunnel at localhost: api.py lets loopback clients read everyone's history.
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+      TUNNEL_URL: http://app:8000   # used by tunnels made with the cloudflared CLI (no dashboard routes)
+    depends_on:
+      - app
+
+volumes:
+  history:
